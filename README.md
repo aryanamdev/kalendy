@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Appointment OS
+
+An AI-first business operating system for appointment-based businesses — salons, spas, barbers,
+clinics, studios, trainers, and more. See [`docs/roadmap.md`](docs/roadmap.md) for the full product
+roadmap and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the system design.
+
+## Stack
+
+- **Framework**: Next.js 15 (App Router) + React 19 + TypeScript (strict)
+- **API**: tRPC v11
+- **Database**: PostgreSQL + Prisma 7
+- **Auth**: Auth.js v5 (credentials + OAuth), RBAC via database-backed roles/permissions
+- **UI**: Tailwind CSS v4 + shadcn/ui
+- **State**: Zustand (client), TanStack Query (server cache, via tRPC)
+- **Validation**: Zod
+- **Testing**: Vitest + Testing Library (unit/integration), Playwright (e2e)
+
+## Prerequisites
+
+- Node.js 22 (see `.nvmrc` — run `nvm use`)
+- Docker (for local PostgreSQL)
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+nvm use
+npm install
+docker compose up -d          # starts local Postgres on localhost:5433
+cp .env.example .env          # then fill in AUTH_SECRET (npx auth secret)
+npm run db:migrate            # applies the Prisma schema
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script               | Purpose                               |
+| -------------------- | ------------------------------------- |
+| `npm run dev`        | Start the dev server                  |
+| `npm run build`      | Production build                      |
+| `npm run lint`       | ESLint                                |
+| `npm run typecheck`  | TypeScript, no emit                   |
+| `npm run format`     | Prettier write                        |
+| `npm run test`       | Unit/integration tests (Vitest)       |
+| `npm run test:e2e`   | End-to-end tests (Playwright)         |
+| `npm run db:migrate` | Create/apply a Prisma migration (dev) |
+| `npm run db:studio`  | Prisma Studio                         |
+| `npm run db:seed`    | Seed the database                     |
 
-## Learn More
+## Project Structure
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+  app/                # Next.js routes (App Router) — thin, delegates to features
+  features/            # Feature modules (auth, organizations, users, roles, ...)
+  server/              # tRPC root router, context, Prisma client, Auth.js config
+  components/ui/       # shadcn/ui primitives
+  lib/                 # Shared utilities
+docs/                  # Architecture and per-phase design docs
+prisma/                # Schema and migrations
+e2e/                   # Playwright tests
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `docs/ARCHITECTURE.md` for the reasoning behind this structure, the multi-tenancy model, and
+the RBAC/security design.

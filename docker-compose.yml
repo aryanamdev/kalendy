@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: appointment-os-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: appointment_os
+      POSTGRES_PASSWORD: appointment_os_dev
+      POSTGRES_DB: appointment_os_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - appointment_os_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appointment_os -d appointment_os_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  appointment_os_postgres_data:
