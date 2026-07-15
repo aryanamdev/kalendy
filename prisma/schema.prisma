@@ -20,10 +20,12 @@ model User {
   id               String     @id @default(uuid(7))
   email            String     @unique @db.Citext
   pendingEmail     String?    @db.Citext
-  emailVerifiedAt  DateTime?
+  // Named to match @auth/prisma-adapter's expected User shape (it hardcodes these field names),
+  // not our usual convention — see docs/ARCHITECTURE.md §3 / phase-1-foundation.md §4.1.
+  emailVerified    DateTime?
   passwordHash     String?
   name             String
-  imageUrl         String?
+  image            String?
   phone            String?
   isPlatformAdmin  Boolean    @default(false)
   status           UserStatus @default(ACTIVE)

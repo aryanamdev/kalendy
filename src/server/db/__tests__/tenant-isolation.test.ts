@@ -22,7 +22,7 @@ describe("tenant isolation", () => {
 
   async function seedTwoOrgs() {
     const user = await db.user.create({
-      data: { email: "owner@test.local", name: "Test Owner", emailVerifiedAt: new Date() },
+      data: { email: "owner@test.local", name: "Test Owner", emailVerified: new Date() },
     });
     const orgA = await db.organization.create({
       data: { name: "Org A", slug: "org-a", createdByUserId: user.id },

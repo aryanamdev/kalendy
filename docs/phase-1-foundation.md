@@ -19,10 +19,10 @@ model User {
   id                String    @id @default(uuid())
   email             String    @unique @db.Citext
   pendingEmail      String?   @db.Citext          // set during an email-change request
-  emailVerifiedAt   DateTime?
+  emailVerified   DateTime?
   passwordHash      String?                       // null for OAuth-only accounts
   name              String
-  imageUrl          String?
+  image          String?
   phone             String?
   isPlatformAdmin   Boolean   @default(false)      // internal ops only, never tenant-facing
   status            UserStatus @default(ACTIVE)
@@ -404,7 +404,7 @@ ships, which is what makes Phase 3's "custom staff roles" additive rather than a
 |                   | `changeEmail` / `confirmEmailChange`               | protected / public                                              | sets `pendingEmail`, verifies before swap                            |
 |                   | `enrollMfa` / `verifyMfaEnrollment` / `disableMfa` | protected                                                       | TOTP, disable requires password re-entry                             |
 |                   | `me`                                               | protected                                                       | current user + all memberships                                       |
-| `organizations`   | `create`                                           | protected, requires `emailVerifiedAt`                           | seeds default roles + trial subscription                             |
+| `organizations`   | `create`                                           | protected, requires `emailVerified`                             | seeds default roles + trial subscription                             |
 |                   | `update`                                           | `permissionProcedure("organization:update")`                    |                                                                      |
 |                   | `get`                                              | `orgProcedure`                                                  |                                                                      |
 |                   | `switchActive`                                     | protected                                                       | updates `Session.activeOrganizationId`                               |
@@ -445,7 +445,7 @@ ships, which is what makes Phase 3's "custom staff roles" additive rather than a
 under a minute, without compromising on the security posture in `ARCHITECTURE.md §4`.
 
 **Flow decision**: registration creates the account and signs the user in immediately (low
-friction) — but `organizations.create` requires `emailVerifiedAt` to be set. This means a new
+friction) — but `organizations.create` requires `emailVerified` to be set. This means a new
 user can explore the product's marketing/onboarding shell right after registering, but can't
 create real tenant data (and can't invite anyone, which is the actual spam/abuse vector) until
 they've proven the email is real.
