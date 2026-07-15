@@ -1,13 +1,477 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// Appointment OS — Phase 1: Foundation
+// Design reference: docs/ARCHITECTURE.md, docs/phase-1-foundation.md
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
+  extensions = [citext, pg_trgm]
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id               String     @id @default(uuid(7))
+  email            String     @unique @db.Citext
+  pendingEmail     String?    @db.Citext
+  emailVerifiedAt  DateTime?
+  passwordHash     String?
+  name             String
+  imageUrl         String?
+  phone            String?
+  isPlatformAdmin  Boolean    @default(false)
+  status           UserStatus @default(ACTIVE)
+  mfaEnabled       Boolean    @default(false)
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  deletedAt        DateTime?
+
+  accounts                Account[]
+  sessions                Session[]
+  memberships             OrganizationMember[]
+  mfaMethods              MfaMethod[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
+  @@index([status])
+  // Fuzzy member search (phase-1-foundation.md §4.9) — trigram indexes for ILIKE/similarity matching.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model MfaMethod {
+  id              String    @id @default(uuid(7))
+  userId          String
+  type            MfaType   @default(TOTP)
+  secretEncrypted String
+  verifiedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum MfaType {
+  TOTP
+}
+
+// Auth.js v5 Prisma adapter — required shape, extended with activeOrganizationId.
+model Account {
+  id                String  @id @default(uuid(7))
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id                   String   @id @default(uuid(7))
+  sessionToken         String   @unique
+  userId               String
+  expires              DateTime
+  activeOrganizationId String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7))
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid(7))
+  userId    String
+  tokenHash String    @unique
+  email     String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy & Access
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id              String    @id @default(uuid(7))
+  name            String
+  slug            String    @unique
+  logoUrl         String?
+  timezone        String    @default("UTC")
+  defaultCurrency String    @default("USD")
+  status          OrgStatus @default(ACTIVE)
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  members          OrganizationMember[]
+  invites          OrganizationInvite[]
+  roles            Role[]
+  subscription     Subscription?
+  featureOverrides OrganizationFeatureOverride[]
+  auditLogs        AuditLog[]
+  files            File[]
+  settings         Setting[]
+  notifications    Notification[]
+
+  @@index([status])
+}
+
+enum OrgStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+}
+
+model Role {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  name           String
+  isSystem       Boolean  @default(false)
+  isOwnerRole    Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  permissions  RolePermission[]
+  members      OrganizationMember[]
+  invites      OrganizationInvite[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Permission {
+  id          String @id @default(uuid(7))
+  key         String @unique
+  description String
+  category    String
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model OrganizationMember {
+  id              String       @id @default(uuid(7))
+  organizationId  String
+  userId          String
+  roleId          String
+  status          MemberStatus @default(ACTIVE)
+  invitedByUserId String?
+  joinedAt        DateTime     @default(now())
+  removedAt       DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId, status])
+  @@index([userId])
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+model OrganizationInvite {
+  id              String       @id @default(uuid(7))
+  organizationId  String
+  email           String       @db.Citext
+  roleId          String
+  tokenHash       String       @unique
+  invitedByUserId String
+  status          InviteStatus @default(PENDING)
+  expiresAt       DateTime
+  createdAt       DateTime     @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+// ---------------------------------------------------------------------------
+// Subscription & Billing
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id                String  @id @default(uuid(7))
+  key               String  @unique
+  name              String
+  priceMonthlyMinor Int
+  priceYearlyMinor  Int
+  currency          String  @default("USD")
+  entitlements      Json
+  limits            Json
+  isActive          Boolean @default(true)
+  sortOrder         Int     @default(0)
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                   String       @id @default(uuid(7))
+  organizationId       String       @unique
+  planId               String
+  status               SubStatus    @default(TRIALING)
+  billingCycle         BillingCycle @default(MONTHLY)
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  trialEndsAt          DateTime?
+  cancelAtPeriodEnd    Boolean      @default(false)
+  stripeCustomerId     String?      @unique
+  stripeSubscriptionId String?      @unique
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  invoices     Invoice[]
+
+  @@index([status])
+}
+
+enum SubStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  PAUSED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+model Invoice {
+  id               String        @id @default(uuid(7))
+  subscriptionId   String
+  stripeInvoiceId  String        @unique
+  amountDueMinor   Int
+  amountPaidMinor  Int
+  currency         String
+  status           InvoiceStatus
+  issuedAt         DateTime
+  dueAt            DateTime?
+  paidAt           DateTime?
+  hostedInvoiceUrl String?
+  pdfUrl           String?
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+/// Idempotency guard for Stripe webhook delivery (ARCHITECTURE.md §4, phase-1 §4.4).
+model ProcessedWebhookEvent {
+  stripeEventId String   @id
+  processedAt   DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Platform: feature flags, audit, notifications, files, settings
+// ---------------------------------------------------------------------------
+
+model FeatureFlag {
+  id                String   @id @default(uuid(7))
+  key               String   @unique
+  description       String
+  isEnabledGlobally Boolean  @default(false)
+  rolloutPercentage Int      @default(0)
+  createdAt         DateTime @default(now())
+
+  overrides OrganizationFeatureOverride[]
+}
+
+model OrganizationFeatureOverride {
+  id             String  @id @default(uuid(7))
+  organizationId String
+  featureFlagId  String
+  isEnabled      Boolean
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  featureFlag  FeatureFlag  @relation(fields: [featureFlagId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, featureFlagId])
+}
+
+/// Append-only. A database trigger rejects UPDATE/DELETE — see prisma/migrations for the
+/// migration that adds it. Never delete or mutate rows here from application code.
+model AuditLog {
+  id             String    @id @default(uuid(7))
+  organizationId String?
+  actorUserId    String?
+  actorType      ActorType @default(USER)
+  action         String
+  entityType     String
+  entityId       String
+  before         Json?
+  after          Json?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+
+  // SetNull, not Cascade: an audit trail is a compliance record that should outlive the tenant
+  // it came from (docs/ARCHITECTURE.md §5/§17). Deleting the Organization orphans its audit rows
+  // to organizationId = NULL — platform-admin-visible only under RLS — rather than destroying
+  // them, and avoids a genuine deadlock where the append-only trigger would otherwise block the
+  // org-deletion cascade outright.
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+}
+
+enum ActorType {
+  USER
+  SYSTEM
+}
+
+model Notification {
+  id             String    @id @default(uuid(7))
+  userId         String
+  organizationId String?
+  category       String
+  title          String
+  body           String
+  linkUrl        String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model NotificationPreference {
+  id           String  @id @default(uuid(7))
+  userId       String
+  category     String
+  inAppEnabled Boolean @default(true)
+  emailEnabled Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category])
+}
+
+model File {
+  id               String     @id @default(uuid(7))
+  organizationId   String
+  uploadedByUserId String?
+  storageKey       String     @unique
+  originalFilename String
+  mimeType         String
+  sizeBytes        Int
+  checksum         String
+  status           FileStatus @default(PENDING)
+  createdAt        DateTime   @default(now())
+  deletedAt        DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+}
+
+enum FileStatus {
+  PENDING
+  READY
+  FAILED
+  DELETED
+}
+
+model Setting {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  key             String
+  value           Json
+  updatedAt       DateTime @updatedAt
+  updatedByUserId String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
 }
