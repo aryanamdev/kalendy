@@ -70,24 +70,32 @@ export const orgProcedure = protectedProcedure.use(async ({ ctx, next }) => {
     });
   }
 
-  const member = await db.organizationMember.findUnique({
-    where: { organizationId_userId: { organizationId, userId: ctx.user.id } },
-    include: {
-      organization: true,
-      role: { include: { permissions: { include: { permission: true } } } },
-    },
-  });
+  // The membership lookup itself must run *inside* the RLS session context, not before it:
+  // OrganizationMember sits behind strict tenant-isolation RLS with no bypass (ARCHITECTURE.md
+  // §2), so a lookup on the raw, unscoped `db` would silently see zero rows and this procedure
+  // would reject every caller as "not a member" — including legitimate ones.
+  return withOrgContext(organizationId, async (scopedDb) => {
+    // findFirst, not findUnique: the tenant-scoping extension's findUnique path (tenant-scope.ts)
+    // only supports lookup by primary key "id" (it does a verify-then-act by id); the natural key
+    // here is the compound organizationId+userId unique, so findFirst (which the extension
+    // handles by ANDing organizationId into the where clause) is the correct op.
+    const member = await scopedDb.organizationMember.findFirst({
+      where: { userId: ctx.user.id },
+      include: {
+        organization: true,
+        role: { include: { permissions: { include: { permission: true } } } },
+      },
+    });
 
-  if (!member || member.status !== "ACTIVE" || member.organization.status !== "ACTIVE") {
-    throw new TRPCError({ code: "FORBIDDEN", message: "Not a member of this organization." });
-  }
+    if (!member || member.status !== "ACTIVE" || member.organization.status !== "ACTIVE") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Not a member of this organization." });
+    }
 
-  const permissions = new Set(
-    member.role.permissions.map((rp) => rp.permission.key),
-  ) as Set<PermissionKey>;
+    const permissions = new Set(
+      member.role.permissions.map((rp) => rp.permission.key),
+    ) as Set<PermissionKey>;
 
-  return withOrgContext(organizationId, (scopedDb) =>
-    next({
+    return next({
       ctx: {
         ...ctx,
         db: scopedDb,
@@ -95,8 +103,8 @@ export const orgProcedure = protectedProcedure.use(async ({ ctx, next }) => {
         member,
         permissions,
       },
-    }),
-  );
+    });
+  });
 });
 
 /** `orgProcedure` plus a permission check — the only sanctioned authorization gate (ARCHITECTURE.md §3). */

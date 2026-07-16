@@ -100,6 +100,11 @@ model Session {
   userId               String
   expires              DateTime
   activeOrganizationId String?
+  // Captured at creation for the "new login location" security notification
+  // (phase-1-foundation.md §4.7) — compared against the user's recent sessions, not stored anywhere else.
+  ipAddress            String?
+  userAgent            String?
+  createdAt            DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -150,6 +155,9 @@ model Organization {
   name            String
   slug            String    @unique
   logoUrl         String?
+  description     String?
+  brandColor      String?
+  coverImageUrl   String?
   timezone        String    @default("UTC")
   defaultCurrency String    @default("USD")
   status          OrgStatus @default(ACTIVE)
@@ -167,6 +175,10 @@ model Organization {
   files            File[]
   settings         Setting[]
   notifications    Notification[]
+  locations        Location[]
+  taxRates         TaxRate[]
+  staffProfiles    StaffProfile[]
+  skills           Skill[]
 
   @@index([status])
 }
@@ -223,9 +235,10 @@ model OrganizationMember {
   joinedAt        DateTime     @default(now())
   removedAt       DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  staffProfile StaffProfile?
 
   @@unique([organizationId, userId])
   @@index([organizationId, status])
@@ -453,7 +466,8 @@ model File {
   createdAt        DateTime   @default(now())
   deletedAt        DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  staffDocuments StaffDocument[]
 
   @@index([organizationId, status])
 }
@@ -476,4 +490,454 @@ model Setting {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, key])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: Business Setup — locations, resources, tax, online booking
+// Design reference: docs/phase-2-business-setup.md
+// ---------------------------------------------------------------------------
+
+model Location {
+  id             String         @id @default(uuid(7))
+  organizationId String
+  name           String
+  slug           String
+  status         LocationStatus @default(ACTIVE)
+  isPrimary      Boolean        @default(false)
+  timezone       String
+  address1       String?
+  address2       String?
+  city           String?
+  state          String?
+  postalCode     String?
+  country        String?
+  phone          String?
+  email          String?        @db.Citext
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  organization      Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workingHours      WorkingHour[]
+  holidays          Holiday[]
+  rooms             Room[]
+  chairs            Chair[]
+  equipment         Equipment[]
+  onlineBooking     OnlineBookingSetting?
+  staffWorkingHours StaffWorkingHour[]
+  shifts            Shift[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, status])
+}
+
+enum LocationStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model WorkingHour {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  locationId     String
+  dayOfWeek      Int
+  isClosed       Boolean  @default(false)
+  openTime       String?
+  closeTime      String?
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, dayOfWeek])
+}
+
+model Holiday {
+  id                  String   @id @default(uuid(7))
+  organizationId      String
+  locationId          String
+  name                String
+  date                DateTime @db.Date
+  isRecurringAnnually Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, date])
+  @@index([organizationId])
+}
+
+model Room {
+  id             String         @id @default(uuid(7))
+  organizationId String
+  locationId     String
+  name           String
+  capacity       Int            @default(1)
+  status         ResourceStatus @default(ACTIVE)
+  createdAt      DateTime       @default(now())
+  deletedAt      DateTime?
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  chairs   Chair[]
+
+  @@unique([locationId, name])
+  @@index([organizationId])
+}
+
+model Chair {
+  id             String         @id @default(uuid(7))
+  organizationId String
+  locationId     String
+  roomId         String?
+  name           String
+  status         ResourceStatus @default(ACTIVE)
+  createdAt      DateTime       @default(now())
+  deletedAt      DateTime?
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  room     Room?    @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([locationId, name])
+  @@index([organizationId])
+  @@index([roomId])
+}
+
+model Equipment {
+  id             String         @id @default(uuid(7))
+  organizationId String
+  locationId     String
+  name           String
+  quantity       Int            @default(1)
+  status         ResourceStatus @default(ACTIVE)
+  createdAt      DateTime       @default(now())
+  deletedAt      DateTime?
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, name])
+  @@index([organizationId])
+}
+
+enum ResourceStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+}
+
+model TaxRate {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  name           String
+  rateBps        Int
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model OnlineBookingSetting {
+  id                      String   @id @default(uuid(7))
+  organizationId          String
+  locationId              String   @unique
+  isEnabled               Boolean  @default(false)
+  widgetSlug              String   @unique
+  bookingWindowDays       Int      @default(30)
+  minNoticeMinutes        Int      @default(60)
+  cancellationWindowHours Int      @default(24)
+  requireDeposit          Boolean  @default(false)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: Staff Management
+// Design reference: docs/phase-3-staff-management.md
+// ---------------------------------------------------------------------------
+
+model StaffProfile {
+  id              String         @id @default(uuid(7))
+  organizationId  String
+  memberId        String         @unique
+  jobTitle        String?
+  employmentType  EmploymentType @default(FULL_TIME)
+  status          StaffStatus    @default(ACTIVE)
+  hireDate        DateTime?      @db.Date
+  terminationDate DateTime?      @db.Date
+  bio             String?
+  calendarColor   String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member          OrganizationMember    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  skills          StaffSkill[]
+  certifications  StaffCertification[]
+  workingHours    StaffWorkingHour[]
+  shifts          Shift[]
+  leaveRequests   LeaveRequest[]
+  payRates        StaffPayRate[]
+  commissionRules StaffCommissionRule[]
+  targets         StaffTarget[]
+  reviews         PerformanceReview[]
+  attendance      AttendanceRecord[]
+  documents       StaffDocument[]
+
+  @@index([organizationId, status])
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACTOR
+}
+
+enum StaffStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
+model Skill {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  name           String
+  category       String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  staff        StaffSkill[]
+
+  @@unique([organizationId, name])
+}
+
+model StaffSkill {
+  organizationId String                              // denormalized from StaffProfile — RLS needs a column on this row, not just a transitive FK
+  staffId        String
+  skillId        String
+  proficiency    SkillProficiency @default(INTERMEDIATE)
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  skill Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, skillId])
+}
+
+enum SkillProficiency {
+  BEGINNER
+  INTERMEDIATE
+  EXPERT
+}
+
+model StaffCertification {
+  id             String    @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  name           String
+  issuingBody    String?
+  credentialId   String?
+  issuedAt       DateTime? @db.Date
+  expiresAt      DateTime? @db.Date
+  fileId         String?
+  createdAt      DateTime  @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model StaffWorkingHour {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  locationId     String
+  dayOfWeek      Int
+  isOff          Boolean  @default(true)
+  startTime      String?
+  endTime        String?
+  breakStart     String?
+  breakEnd       String?
+
+  staff    StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, locationId, dayOfWeek])
+}
+
+model Shift {
+  id             String      @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  locationId     String
+  date           DateTime    @db.Date
+  startTime      String
+  endTime        String
+  breakStart     String?
+  breakEnd       String?
+  status         ShiftStatus @default(SCHEDULED)
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  staff    StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, date])
+  @@index([organizationId, date])
+}
+
+enum ShiftStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model LeaveRequest {
+  id               String      @id @default(uuid(7))
+  organizationId   String
+  staffId          String
+  type             LeaveType
+  startDate        DateTime    @db.Date
+  endDate          DateTime    @db.Date
+  reason           String?
+  status           LeaveStatus @default(PENDING)
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime    @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([staffId])
+}
+
+enum LeaveType {
+  VACATION
+  SICK
+  UNPAID
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model StaffPayRate {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  type           PayType
+  amountMinor    Int
+  currency       String   @default("USD")
+  effectiveFrom  DateTime @db.Date
+  createdAt      DateTime @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, effectiveFrom])
+}
+
+enum PayType {
+  HOURLY
+  SALARY
+}
+
+model StaffCommissionRule {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  name           String
+  rateBps        Int
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+}
+
+model StaffTarget {
+  id             String       @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  metric         TargetMetric
+  periodStart    DateTime     @db.Date
+  periodEnd      DateTime     @db.Date
+  targetValue    Int
+  createdAt      DateTime     @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+}
+
+enum TargetMetric {
+  REVENUE
+  BOOKINGS
+}
+
+model PerformanceReview {
+  id               String   @id @default(uuid(7))
+  organizationId   String
+  staffId          String
+  reviewedByUserId String
+  periodStart      DateTime @db.Date
+  periodEnd        DateTime @db.Date
+  rating           Int
+  notes            String?
+  createdAt        DateTime @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+}
+
+model AttendanceRecord {
+  id             String           @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  date           DateTime         @db.Date
+  status         AttendanceStatus @default(PRESENT)
+  clockInAt      DateTime?
+  clockOutAt     DateTime?
+  notes          String?
+  createdAt      DateTime         @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, date])
+  @@index([organizationId, date])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+model StaffDocument {
+  id             String    @id @default(uuid(7))
+  organizationId String
+  staffId        String
+  fileId         String
+  documentType   String
+  expiresAt      DateTime? @db.Date
+  createdAt      DateTime  @default(now())
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  file  File         @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([staffId])
 }

@@ -47,6 +47,7 @@ next-env.d.ts
 /playwright-report
 /test-results
 *.tsbuildinfo
+.e2e-mailbox.jsonl
 
 # ide
 .vscode/*

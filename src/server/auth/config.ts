@@ -22,9 +22,39 @@ export const {
 } = NextAuth({
   adapter: PrismaAdapter(db),
   session: { strategy: "database" },
-  providers: googleClientId && googleClientSecret ? [Google] : [],
+  providers:
+    googleClientId && googleClientSecret
+      ? [Google({ allowDangerousEmailAccountLinking: true })]
+      : [],
   pages: {
     signIn: "/login",
     error: "/login",
+  },
+  callbacks: {
+    /**
+     * phase-1-foundation.md §4.1: an OAuth sign-in whose email matches an existing credentials
+     * account links to it only if that account's email is already verified — otherwise this
+     * would be an account-takeover vector (attacker registers your email, you "prove" it by
+     * signing in with Google). `allowDangerousEmailAccountLinking` above is what makes the
+     * adapter link by email at all; this callback is what makes that link conditional.
+     */
+    async signIn({ user, account }) {
+      if (account?.provider !== "google" || !user.email) return true;
+
+      const existing = await db.user.findUnique({
+        where: { email: user.email },
+        select: { id: true, emailVerified: true, accounts: { select: { provider: true } } },
+      });
+
+      if (!existing) return true;
+      const alreadyLinkedToGoogle = existing.accounts.some((a) => a.provider === "google");
+      if (alreadyLinkedToGoogle) return true;
+
+      if (!existing.emailVerified) {
+        // Surfaced by the /login page's `error` param — see pages.error above.
+        return "/login?error=VerifyOriginalAccountFirst";
+      }
+      return true;
+    },
   },
 });

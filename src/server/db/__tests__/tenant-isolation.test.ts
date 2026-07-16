@@ -56,9 +56,24 @@ describe("tenant isolation", () => {
       }),
     );
 
+    // organizationId is injected alongside id (tenant-scope.ts) so Prisma's own "no matching
+    // row" semantics apply: findUnique resolves null (not an error) — same as a real missing id.
+    const seenFromOrgB = await withOrgContext(orgB.id, (scoped) =>
+      scoped.role.findUnique({ where: { id: roleA.id } }),
+    );
+    expect(seenFromOrgB).toBeNull();
+
     await expect(
-      withOrgContext(orgB.id, (scoped) => scoped.role.findUnique({ where: { id: roleA.id } })),
-    ).rejects.toThrow(/not found/i);
+      withOrgContext(orgB.id, (scoped) =>
+        scoped.role.findUniqueOrThrow({ where: { id: roleA.id } }),
+      ),
+    ).rejects.toThrow();
+
+    await expect(
+      withOrgContext(orgB.id, (scoped) =>
+        scoped.role.update({ where: { id: roleA.id }, data: { name: "Hijacked" } }),
+      ),
+    ).rejects.toThrow();
   });
 
   it("database-layer: Postgres RLS independently blocks cross-tenant reads via raw SQL", async () => {

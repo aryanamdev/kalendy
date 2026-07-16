@@ -1,4 +1,11 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+
+/** ARCHITECTURE.md §15: e2e reads verification/invite links from a test-only mailbox file
+ * instead of a real inbox — see src/server/email/test-capture-provider.ts. Tests filter by the
+ * exact (unique, randomly-generated) recipient address, so concurrent specs appending to the
+ * same file is safe. */
+export const EMAIL_TEST_CAPTURE_FILE = path.resolve(__dirname, ".e2e-mailbox.jsonl");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -21,5 +28,6 @@ export default defineConfig({
     command: "npm run dev",
     url: "http://localhost:3000",
     reuseExistingServer: !process.env.CI,
+    env: { EMAIL_TEST_CAPTURE_FILE },
   },
 });

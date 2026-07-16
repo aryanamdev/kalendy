@@ -1,6 +1,17 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { DomainEventName } from "@/server/events/bus";
 
+/**
+ * Hand-rolled minimal shape (not `Pick<PrismaClient, "auditLog">`) — a Prisma Client Extension's
+ * generated type (`ctx.db` inside `orgProcedure`, see tenant-scope.ts) has a structurally
+ * different generic signature per model method than the base `PrismaClient`, so `Pick<...>`
+ * doesn't unify the two. This one loose interface is what both actually have in common.
+ */
+interface AuditClient {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see the doc comment above.
+  auditLog: { create: (args: { data: any }) => Promise<unknown> };
+}
+
 export interface RecordAuditParams {
   organizationId: string | null;
   actorUserId: string | null;
@@ -21,10 +32,7 @@ export interface RecordAuditParams {
  * `withPlatformAdminContext`) — never a fresh connection — so the audit row and the mutation it
  * describes commit or roll back together (ARCHITECTURE.md §7).
  */
-export async function recordAudit(
-  db: Prisma.TransactionClient,
-  params: RecordAuditParams,
-): Promise<void> {
+export async function recordAudit(db: AuditClient, params: RecordAuditParams): Promise<void> {
   await db.auditLog.create({
     data: {
       organizationId: params.organizationId,

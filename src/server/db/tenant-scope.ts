@@ -17,6 +17,27 @@ const TENANT_SCOPED_MODELS = new Set([
   "notification",
   "file",
   "setting",
+  "location",
+  "workingHour",
+  "holiday",
+  "room",
+  "chair",
+  "equipment",
+  "taxRate",
+  "onlineBookingSetting",
+  "staffProfile",
+  "skill",
+  "staffSkill",
+  "staffCertification",
+  "staffWorkingHour",
+  "shift",
+  "leaveRequest",
+  "staffPayRate",
+  "staffCommissionRule",
+  "staffTarget",
+  "performanceReview",
+  "attendanceRecord",
+  "staffDocument",
 ]);
 
 const MANY_OPS = new Set([
@@ -81,24 +102,19 @@ export function tenantScopedClient(client: PrismaClient, organizationId: string)
 
           if (SINGLE_BY_ID_OPS.has(operation)) {
             const where = (a["where"] ?? {}) as Record<string, unknown>;
-            const id = where["id"];
-            if (typeof id !== "string") {
+            if (typeof where["id"] !== "string") {
               throw new Error(
                 `Tenant-scoped "${operation}" on ${model} requires an "id" field in "where".`,
               );
             }
-            // Verify-then-act: confirm the row belongs to this org before Prisma's own
-            // (unscoped, id-only) where clause touches it. RLS backs this up independently.
-            const scopedModel = client[modelName as keyof PrismaClient] as unknown as {
-              findFirst: (args: unknown) => Promise<{ id: string } | null>;
-            };
-            const owned = await scopedModel.findFirst({
-              where: { id, organizationId },
-              select: { id: true },
-            });
-            if (!owned) {
-              throw new Error(`${model} not found.`);
-            }
+            // Prisma's *WhereUniqueInput accepts extra non-unique filter fields alongside the
+            // unique one, so this both scopes the operation at the app layer and — since it now
+            // runs through `query`, i.e. inside the caller's transaction where the RLS session
+            // GUC is actually set (ARCHITECTURE.md §2) — gets independently verified by RLS in
+            // the same call. `update`/`delete` fail with Prisma's native "not found" error and
+            // `findUnique(OrThrow)` resolve to null/throw exactly as they would for a real
+            // missing row when the id belongs to a different organization.
+            a["where"] = { ...where, organizationId };
             return query(a);
           }
 

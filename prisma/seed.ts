@@ -1,7 +1,8 @@
+import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PERMISSIONS } from "../src/lib/permissions";
-import type { FeatureKey } from "../src/lib/features";
+import { FEATURE_KEYS, type FeatureKey } from "../src/lib/features";
 
 const adapter = new PrismaPg({ connectionString: process.env["DATABASE_URL"] });
 const db = new PrismaClient({ adapter });
@@ -83,9 +84,27 @@ async function seedPlans() {
   console.log(`Seeded ${PLANS.length} plans.`);
 }
 
+const FEATURE_FLAG_DESCRIPTIONS: Record<FeatureKey, string> = {
+  custom_roles: "Create organization-defined roles beyond Owner/Admin/Manager/Staff.",
+  audit_log_export: "Export the audit log as CSV.",
+  priority_support: "Priority support queue (informational — no in-app gate yet).",
+};
+
+async function seedFeatureFlags() {
+  for (const key of FEATURE_KEYS) {
+    await db.featureFlag.upsert({
+      where: { key },
+      create: { key, description: FEATURE_FLAG_DESCRIPTIONS[key] },
+      update: { description: FEATURE_FLAG_DESCRIPTIONS[key] },
+    });
+  }
+  console.log(`Seeded ${FEATURE_KEYS.length} feature flags.`);
+}
+
 async function main() {
   await seedPermissions();
   await seedPlans();
+  await seedFeatureFlags();
 }
 
 main()
