@@ -5,6 +5,7 @@ import { Plus, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -19,6 +20,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { RoleEditorDialog } from "./role-editor-dialog";
 import { api } from "@/lib/trpc/client";
+import { getErrorMessage } from "@/lib/trpc/error";
 
 export default function RolesPage() {
   const utils = api.useUtils();
@@ -116,6 +118,11 @@ export default function RolesPage() {
             <AlertDialogTitle>Delete this role?</AlertDialogTitle>
             <AlertDialogDescription>This can&apos;t be undone.</AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteRole.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{getErrorMessage(deleteRole.error)}</AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction

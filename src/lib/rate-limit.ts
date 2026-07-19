@@ -45,3 +45,9 @@ export const loginRateLimiter = new InMemoryRateLimiter(10, 15 * 60 * 1000);
 export const registerRateLimiter = new InMemoryRateLimiter(5, 60 * 60 * 1000);
 export const resendVerificationRateLimiter = new InMemoryRateLimiter(3, 60 * 60 * 1000);
 export const forgotPasswordRateLimiter = new InMemoryRateLimiter(5, 60 * 60 * 1000);
+// Pre-launch audit (2026-07-18): members:invite had no throttle at all — a member holding that
+// permission could loop-call it to spam an arbitrary inbox (the invite upsert resends on every
+// call) or drive up email-provider cost. Keyed per-organization, not per-invitee, so it can't be
+// sidestepped by rotating target emails; generous enough (20/hour) not to block a real onboarding
+// batch.
+export const inviteRateLimiter = new InMemoryRateLimiter(20, 60 * 60 * 1000);

@@ -113,4 +113,38 @@ describe("Stripe webhook handler", () => {
     });
     expect(processedCount).toBe(1);
   });
+
+  it("records but no-ops an event with no resolvable organizationId in metadata", async () => {
+    const event = fakeEvent("evt_no_org", "customer.subscription.updated", {
+      id: "sub_orphan",
+      status: "active",
+      cancel_at_period_end: false,
+      metadata: {},
+    });
+
+    await expect(handleStripeWebhookEvent(event)).resolves.toBeUndefined();
+
+    const processed = await db.processedWebhookEvent.findUnique({
+      where: { stripeEventId: "evt_no_org" },
+    });
+    expect(processed).not.toBeNull();
+  });
+
+  it("an event type outside the handled switch still records processedWebhookEvent without throwing", async () => {
+    // payment_intent.succeeded isn't in resolveOrganizationId's switch either, so this exercises
+    // the same "unresolvable org" early-return as the no-metadata case above, via a genuinely
+    // unhandled event type rather than a missing field on a handled one.
+    const event = {
+      id: "evt_unhandled_type",
+      type: "payment_intent.succeeded",
+      data: { object: { id: "pi_1" } },
+    } as unknown as Stripe.Event;
+
+    await expect(handleStripeWebhookEvent(event)).resolves.toBeUndefined();
+
+    const processed = await db.processedWebhookEvent.findUnique({
+      where: { stripeEventId: "evt_unhandled_type" },
+    });
+    expect(processed).not.toBeNull();
+  });
 });

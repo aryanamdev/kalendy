@@ -32,6 +32,29 @@ export async function POST(req: Request) {
     return new Response("Invalid signature", { status: 400 });
   }
 
-  await handleStripeWebhookEvent(event);
+  try {
+    await handleStripeWebhookEvent(event);
+  } catch (error) {
+    // Pre-launch audit (2026-07-18): this call was previously unguarded, so a processing failure
+    // (DB error, a failed Stripe API call inside the handler) threw uncaught, returned a bare
+    // 500, and left no record beyond Stripe's own retry dashboard — distinct from, and previously
+    // conflated with, the signature-failure case above which *was* audited. Recording it here,
+    // then still returning 500, keeps Stripe's retry behavior (ARCHITECTURE.md §4) while making
+    // the failure visible in this app's own audit trail, not just a third party's.
+    await recordAudit(db, {
+      organizationId: null,
+      actorUserId: null,
+      actorType: "SYSTEM",
+      action: "billing.webhook_processing_failed",
+      entityType: "StripeWebhook",
+      entityId: event.id,
+      metadata: {
+        eventType: event.type,
+        error: error instanceof Error ? error.message : String(error),
+      },
+    });
+    return new Response("Webhook processing failed", { status: 500 });
+  }
+
   return new Response(null, { status: 200 });
 }

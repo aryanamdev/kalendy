@@ -70,6 +70,11 @@ function VerifyEmailForm() {
                   ? "Sending…"
                   : "Send a new link"}
             </Button>
+            {resend.error && (
+              <CardDescription className="text-destructive">
+                {getErrorMessage(resend.error)}
+              </CardDescription>
+            )}
           </div>
         )}
       </CardContent>

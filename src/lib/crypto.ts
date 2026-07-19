@@ -15,25 +15,20 @@ export function hashToken(token: string): string {
 
 const AES_ALGORITHM = "aes-256-gcm";
 
-function getMfaEncryptionKey(): Buffer {
-  const key = process.env["MFA_ENCRYPTION_KEY"];
+function getEncryptionKey(envVar: string): Buffer {
+  const key = process.env[envVar];
   if (!key) {
-    throw new Error("MFA_ENCRYPTION_KEY is not set.");
+    throw new Error(`${envVar} is not set.`);
   }
   const buf = Buffer.from(key, "base64");
   if (buf.length !== 32) {
-    throw new Error("MFA_ENCRYPTION_KEY must decode to 32 bytes (AES-256).");
+    throw new Error(`${envVar} must decode to 32 bytes (AES-256).`);
   }
   return buf;
 }
 
-/**
- * AES-256-GCM encryption for `MfaMethod.secretEncrypted` (phase-1-foundation.md §1) — a TOTP
- * secret is as sensitive as a password and must never be stored plaintext. Output packs
- * iv:authTag:ciphertext, each base64, colon-joined, so it round-trips through one text column.
- */
-export function encryptSecret(plaintext: string): string {
-  const key = getMfaEncryptionKey();
+/** Output packs iv:authTag:ciphertext, each base64, colon-joined, so it round-trips through one text column. */
+function encryptWithKey(key: Buffer, plaintext: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv(AES_ALGORITHM, key, iv);
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
@@ -43,11 +38,10 @@ export function encryptSecret(plaintext: string): string {
   );
 }
 
-export function decryptSecret(packed: string): string {
-  const key = getMfaEncryptionKey();
+function decryptWithKey(key: Buffer, packed: string): string {
   const [ivB64, authTagB64, ciphertextB64] = packed.split(":");
   if (!ivB64 || !authTagB64 || !ciphertextB64) {
-    throw new Error("Malformed encrypted secret.");
+    throw new Error("Malformed encrypted value.");
   }
   const decipher = createDecipheriv(AES_ALGORITHM, key, Buffer.from(ivB64, "base64"));
   decipher.setAuthTag(Buffer.from(authTagB64, "base64"));
@@ -56,6 +50,32 @@ export function decryptSecret(packed: string): string {
     decipher.final(),
   ]);
   return plaintext.toString("utf8");
+}
+
+/**
+ * AES-256-GCM encryption for `MfaMethod.secretEncrypted` (phase-1-foundation.md §1) — a TOTP
+ * secret is as sensitive as a password and must never be stored plaintext.
+ */
+export function encryptSecret(plaintext: string): string {
+  return encryptWithKey(getEncryptionKey("MFA_ENCRYPTION_KEY"), plaintext);
+}
+
+export function decryptSecret(packed: string): string {
+  return decryptWithKey(getEncryptionKey("MFA_ENCRYPTION_KEY"), packed);
+}
+
+/**
+ * AES-256-GCM encryption for customer PII/PHI fields (medical notes, allergies —
+ * ARCHITECTURE.md §5 data minimization: these are called out explicitly for column-level
+ * encryption, not "add it later"). Separate key from MFA so the two data classes can be rotated
+ * independently.
+ */
+export function encryptPii(plaintext: string): string {
+  return encryptWithKey(getEncryptionKey("PII_ENCRYPTION_KEY"), plaintext);
+}
+
+export function decryptPii(packed: string): string {
+  return decryptWithKey(getEncryptionKey("PII_ENCRYPTION_KEY"), packed);
 }
 
 /**

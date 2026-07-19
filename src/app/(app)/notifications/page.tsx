@@ -2,6 +2,7 @@
 
 import { formatDistanceToNow } from "date-fns";
 import { Bell } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/trpc/client";
+import { getErrorMessage } from "@/lib/trpc/error";
 
 export default function NotificationsPage() {
   const utils = api.useUtils();
@@ -17,12 +19,15 @@ export default function NotificationsPage() {
   const preferences = api.notifications.getPreferences.useQuery();
   const markRead = api.notifications.markRead.useMutation({
     onSuccess: () => utils.notifications.invalidate(),
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
   const markAllRead = api.notifications.markAllRead.useMutation({
     onSuccess: () => utils.notifications.invalidate(),
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
   const updatePreference = api.notifications.updatePreferences.useMutation({
     onSuccess: () => utils.notifications.getPreferences.invalidate(),
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
 
   return (

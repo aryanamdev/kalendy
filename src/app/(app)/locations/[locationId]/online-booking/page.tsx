@@ -4,11 +4,11 @@ import { use, useEffect } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
@@ -89,6 +89,15 @@ export default function OnlineBookingPage({ params }: { params: Promise<{ locati
         description="Configure how customers can book this location online."
       />
 
+      <Alert className="max-w-lg">
+        <Info className="size-4" />
+        <AlertTitle>Not live yet</AlertTitle>
+        <AlertDescription>
+          The public booking page customers would use hasn&apos;t shipped. Settings here are saved
+          for when it does — turning &quot;Enable&quot; on today has no effect for your customers.
+        </AlertDescription>
+      </Alert>
+
       <Card className="max-w-lg">
         <form onSubmit={form.handleSubmit((values) => update.mutate(values))}>
           <CardHeader>
@@ -115,7 +124,9 @@ export default function OnlineBookingPage({ params }: { params: Promise<{ locati
                 <Input id="widget-slug" disabled={!canManage} {...form.register("widgetSlug")} />
               </div>
               {widgetSlug && (
-                <p className="text-muted-foreground mt-1 text-xs">Preview: /book/{widgetSlug}</p>
+                <p className="text-muted-foreground mt-1 text-xs">
+                  Reserved for when the booking page ships: /book/{widgetSlug}
+                </p>
               )}
             </FormField>
             <FormField

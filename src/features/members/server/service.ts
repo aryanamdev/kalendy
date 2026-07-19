@@ -8,6 +8,7 @@ import { emailProvider } from "@/server/email";
 import { inviteTemplate } from "@/server/email/templates/invite";
 import { generateToken, hashToken } from "@/lib/crypto";
 import { getAppUrl } from "@/lib/app-url";
+import { inviteRateLimiter } from "@/lib/rate-limit";
 import type { z } from "zod";
 import type { listMembersSchema, inviteMemberSchema, updateMemberRoleSchema } from "../schemas";
 
@@ -58,6 +59,13 @@ export async function inviteMember(
   inviter: { id: string; name: string },
   input: InviteMemberInput,
 ) {
+  if (!inviteRateLimiter.consume(organization.id)) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many invites sent recently. Try again in a bit.",
+    });
+  }
+
   const role = await scopedDb.role.findFirst({ where: { id: input.roleId } });
   if (!role) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Role not found." });

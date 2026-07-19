@@ -119,9 +119,17 @@ call that Phase 1 establishes.
   extension) and size limit before ever reaching storage; served from a storage domain separate
   from the app domain so an uploaded file can never execute in the app's origin.
 - **Dependency hygiene**: `npm audit` reviewed on every dependency change; advisories that require
-  a breaking downgrade to fix are documented as accepted risk with the reasoning (see the two
-  currently-accepted moderate advisories in the repo — both transitive dev-tooling, not reachable
-  from the runtime request path).
+  a breaking downgrade to fix are documented as accepted risk with the reasoning. Currently
+  accepted (re-verify on every `npm audit` run — an advisory that moves into a reachable runtime
+  path stops being acceptable):
+  - **`@hono/node-server` (GHSA-92pp-h63x-v22m, moderate)** — pulled in transitively via
+    `prisma`'s `@prisma/dev` (the `prisma dev` local-Postgres CLI tool). Dev-CLI-only; never
+    imported by application runtime code. Fixing requires downgrading `prisma` to 6.x.
+  - **`postcss` (GHSA-qx2v-qp2m-jg93, moderate)** — Next.js 15.5.20 bundles its own pinned
+    `postcss@8.4.31` internally (`node_modules/next/node_modules/postcss`) for its build-time CSS
+    pipeline, upstream of our control until Next.js updates it. The advisory is a stringify-output
+    XSS relevant to processing _untrusted_ CSS input; this app's CSS is entirely developer-authored
+    and Tailwind-generated, never user-supplied. Fixing requires downgrading Next.js to 9.x.
 
 ## 5. Compliance Posture
 

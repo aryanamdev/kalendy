@@ -8,13 +8,25 @@ export const rolesRouter = createTRPCRouter({
   create: permissionProcedure("roles:create")
     .input(createRoleSchema)
     .mutation(async ({ input, ctx }) => {
-      return service.createRole(ctx.db, ctx.organization.id, ctx.user.id, input);
+      return service.createRole(
+        ctx.db,
+        ctx.organization.id,
+        ctx.user.id,
+        ctx.member.role.isOwnerRole,
+        input,
+      );
     }),
 
   update: permissionProcedure("roles:update")
     .input(updateRoleSchema)
     .mutation(async ({ input, ctx }) => {
-      await service.updateRole(ctx.db, ctx.organization.id, ctx.user.id, input);
+      await service.updateRole(
+        ctx.db,
+        ctx.organization.id,
+        ctx.user.id,
+        ctx.member.role.isOwnerRole,
+        input,
+      );
       return { success: true as const };
     }),
 

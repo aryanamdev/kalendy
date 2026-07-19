@@ -11,6 +11,7 @@ import { api } from "@/lib/trpc/client";
 import { ProfileTab } from "./profile-tab";
 import { SkillsTab } from "./skills-tab";
 import { CertificationsTab } from "./certifications-tab";
+import { DocumentsTab } from "./documents-tab";
 import { ScheduleTab } from "./schedule-tab";
 import { PayTab } from "./pay-tab";
 import { PerformanceTab } from "./performance-tab";
@@ -60,6 +61,7 @@ export default function StaffDetailPage({ params }: { params: Promise<{ staffId:
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="skills">Skills</TabsTrigger>
           <TabsTrigger value="certifications">Certifications</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
           {canViewScheduling && <TabsTrigger value="schedule">Schedule</TabsTrigger>}
           {canViewPayroll && <TabsTrigger value="pay">Pay</TabsTrigger>}
           {canViewPerformance && <TabsTrigger value="performance">Performance</TabsTrigger>}
@@ -76,6 +78,9 @@ export default function StaffDetailPage({ params }: { params: Promise<{ staffId:
             certifications={staff.data.certifications}
             canUpdate={canUpdate}
           />
+        </TabsContent>
+        <TabsContent value="documents">
+          <DocumentsTab staffId={staffId} documents={staff.data.documents} canUpdate={canUpdate} />
         </TabsContent>
         {canViewScheduling && (
           <TabsContent value="schedule">

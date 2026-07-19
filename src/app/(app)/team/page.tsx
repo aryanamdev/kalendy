@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Search, Users } from "lucide-react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { InviteDialog } from "./invite-dialog";
 import { MemberActions } from "./member-actions";
 import { api } from "@/lib/trpc/client";
+import { getErrorMessage } from "@/lib/trpc/error";
 
 export default function TeamPage() {
   const [search, setSearch] = useState("");
@@ -28,6 +30,7 @@ export default function TeamPage() {
   const list = api.members.list.useQuery({ search: search || undefined, limit: 50 });
   const revokeInvite = api.members.revokeInvite.useMutation({
     onSuccess: () => utils.members.list.invalidate(),
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
 
   const canInvite = org.data?.permissions.includes("members:invite") ?? false;

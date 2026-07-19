@@ -8,12 +8,13 @@ function handler(req: Request) {
     req,
     router: appRouter,
     createContext,
-    onError:
-      process.env["NODE_ENV"] === "development"
-        ? ({ path, error }) => {
-            console.error(`tRPC failed on ${path ?? "<no-path>"}:`, error);
-          }
-        : undefined,
+    // Unconditional — pre-launch audit (2026-07-18) found this only logged in development, so
+    // every production server error (bug, DB failure, third-party API failure) vanished
+    // silently. console.error still reaches the hosting platform's log aggregation in prod; swap
+    // for a real error-tracking SDK call here once one is wired up, but never go back to no-op.
+    onError: ({ path, error }) => {
+      console.error(`tRPC failed on ${path ?? "<no-path>"}:`, error);
+    },
   });
 }
 

@@ -2,11 +2,33 @@ import { TRPCError } from "@trpc/server";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { recordAudit } from "@/server/audit";
 import { hasFeature } from "@/server/features";
+import { OWNER_EXCLUSIVE_PERMISSIONS, type PermissionKey } from "@/lib/permissions";
 import type { z } from "zod";
 import type { createRoleSchema, updateRoleSchema } from "../schemas";
 
 type CreateRoleInput = z.infer<typeof createRoleSchema>;
 type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
+
+/**
+ * Actively enforces permissions.ts's OWNER_EXCLUSIVE_PERMISSIONS doc comment — without this, a
+ * role holding `roles:create`/`roles:update` (Admin, by default) could grant itself
+ * organization:delete/billing:manage/members:transfer_ownership via a role edit, bypassing the
+ * Owner-only gate those permissions exist to enforce everywhere else. Pre-launch audit finding,
+ * 2026-07-18.
+ */
+function assertNoOwnerExclusivePermissions(
+  permissionKeys: readonly PermissionKey[],
+  actorIsOwner: boolean,
+) {
+  if (actorIsOwner) return;
+  const forbidden = permissionKeys.filter((k) => OWNER_EXCLUSIVE_PERMISSIONS.includes(k));
+  if (forbidden.length > 0) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `Only the Owner can grant: ${forbidden.join(", ")}.`,
+    });
+  }
+}
 
 export async function listRoles(scopedDb: TenantScopedClient) {
   return scopedDb.role.findMany({
@@ -22,6 +44,7 @@ export async function createRole(
   scopedDb: TenantScopedClient,
   organizationId: string,
   actorUserId: string,
+  actorIsOwner: boolean,
   input: CreateRoleInput,
 ) {
   if (!(await hasFeature(organizationId, "custom_roles"))) {
@@ -30,6 +53,8 @@ export async function createRole(
       message: "Custom roles aren't included in your current plan. Upgrade to create one.",
     });
   }
+
+  assertNoOwnerExclusivePermissions(input.permissionKeys, actorIsOwner);
 
   const existing = await scopedDb.role.findFirst({ where: { name: input.name } });
   if (existing) {
@@ -69,6 +94,7 @@ export async function updateRole(
   scopedDb: TenantScopedClient,
   organizationId: string,
   actorUserId: string,
+  actorIsOwner: boolean,
   input: UpdateRoleInput,
 ) {
   const role = await scopedDb.role.findFirst({ where: { id: input.roleId } });
@@ -82,6 +108,9 @@ export async function updateRole(
   }
   if (role.isSystem && input.name !== undefined) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "System roles cannot be renamed." });
+  }
+  if (input.permissionKeys) {
+    assertNoOwnerExclusivePermissions(input.permissionKeys, actorIsOwner);
   }
   if (input.name) {
     const clash = await scopedDb.role.findFirst({

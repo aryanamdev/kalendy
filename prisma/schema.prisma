@@ -37,14 +37,25 @@ model User {
   updatedAt        DateTime   @updatedAt
   deletedAt        DateTime?
 
-  accounts                Account[]
-  sessions                Session[]
-  memberships             OrganizationMember[]
-  mfaMethods              MfaMethod[]
-  passwordResetTokens     PasswordResetToken[]
-  emailVerificationTokens EmailVerificationToken[]
-  notifications           Notification[]
-  notificationPreferences NotificationPreference[]
+  accounts                 Account[]
+  sessions                 Session[]
+  memberships              OrganizationMember[]
+  mfaMethods               MfaMethod[]
+  passwordResetTokens      PasswordResetToken[]
+  emailVerificationTokens  EmailVerificationToken[]
+  notifications            Notification[]
+  notificationPreferences  NotificationPreference[]
+  calendarSavedViews       CalendarSavedView[]
+  ordersCreated            Order[]
+  cashDrawerSessionsOpened CashDrawerSession[]      @relation("CashDrawerSessionOpenedBy")
+  cashDrawerSessionsClosed CashDrawerSession[]      @relation("CashDrawerSessionClosedBy")
+  stockMovements           StockMovement[]
+  purchaseOrdersCreated    PurchaseOrder[]
+  stockTransfersCreated    StockTransfer[]
+  campaignsCreated         Campaign[]
+  communicationsAssigned   CustomerCommunication[]  @relation("CommunicationAssignedTo")
+  messageTemplatesCreated  MessageTemplate[]
+  workflowsCreated         Workflow[]
 
   @@index([status])
   // Fuzzy member search (phase-1-foundation.md §4.9) — trigram indexes for ILIKE/similarity matching.
@@ -166,19 +177,40 @@ model Organization {
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
 
-  members          OrganizationMember[]
-  invites          OrganizationInvite[]
-  roles            Role[]
-  subscription     Subscription?
-  featureOverrides OrganizationFeatureOverride[]
-  auditLogs        AuditLog[]
-  files            File[]
-  settings         Setting[]
-  notifications    Notification[]
-  locations        Location[]
-  taxRates         TaxRate[]
-  staffProfiles    StaffProfile[]
-  skills           Skill[]
+  members            OrganizationMember[]
+  invites            OrganizationInvite[]
+  roles              Role[]
+  subscription       Subscription?
+  featureOverrides   OrganizationFeatureOverride[]
+  auditLogs          AuditLog[]
+  files              File[]
+  settings           Setting[]
+  notifications      Notification[]
+  locations          Location[]
+  taxRates           TaxRate[]
+  staffProfiles      StaffProfile[]
+  skills             Skill[]
+  serviceCategories  ServiceCategory[]
+  services           Service[]
+  serviceAddOns      ServiceAddOn[]
+  packages           Package[]
+  membershipPlans    MembershipPlan[]
+  giftCardProducts   GiftCardProduct[]
+  customers          Customer[]
+  appointments       Appointment[]
+  waitlistEntries    WaitlistEntry[]
+  calendarSavedViews CalendarSavedView[]
+  orders             Order[]
+  coupons            Coupon[]
+  giftCards          GiftCard[]
+  cashDrawerSessions CashDrawerSession[]
+  vendors            Vendor[]
+  products           Product[]
+  purchaseOrders     PurchaseOrder[]
+  stockTransfers     StockTransfer[]
+  campaigns          Campaign[]
+  messageTemplates   MessageTemplate[]
+  workflows          Workflow[]
 
   @@index([status])
 }
@@ -466,8 +498,11 @@ model File {
   createdAt        DateTime   @default(now())
   deletedAt        DateTime?
 
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  staffDocuments StaffDocument[]
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  staffDocuments         StaffDocument[]
+  customerFiles          CustomerFile[]
+  customerConsentForms   CustomerConsentForm[]
+  customerCommunications CustomerCommunication[]
 
   @@index([organizationId, status])
 }
@@ -517,15 +552,24 @@ model Location {
   updatedAt      DateTime       @updatedAt
   deletedAt      DateTime?
 
-  organization      Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  workingHours      WorkingHour[]
-  holidays          Holiday[]
-  rooms             Room[]
-  chairs            Chair[]
-  equipment         Equipment[]
-  onlineBooking     OnlineBookingSetting?
-  staffWorkingHours StaffWorkingHour[]
-  shifts            Shift[]
+  organization       Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workingHours       WorkingHour[]
+  holidays           Holiday[]
+  rooms              Room[]
+  chairs             Chair[]
+  equipment          Equipment[]
+  onlineBooking      OnlineBookingSetting?
+  staffWorkingHours  StaffWorkingHour[]
+  shifts             Shift[]
+  appointments       Appointment[]
+  waitlistEntries    WaitlistEntry[]
+  orders             Order[]
+  cashDrawerSessions CashDrawerSession[]
+  productStock       ProductStock[]
+  stockMovements     StockMovement[]
+  purchaseOrders     PurchaseOrder[]
+  transfersFrom      StockTransfer[]       @relation("StockTransferFrom")
+  transfersTo        StockTransfer[]       @relation("StockTransferTo")
 
   @@unique([organizationId, slug])
   @@index([organizationId, status])
@@ -537,11 +581,11 @@ enum LocationStatus {
 }
 
 model WorkingHour {
-  id             String   @id @default(uuid(7))
+  id             String  @id @default(uuid(7))
   organizationId String
   locationId     String
   dayOfWeek      Int
-  isClosed       Boolean  @default(false)
+  isClosed       Boolean @default(false)
   openTime       String?
   closeTime      String?
 
@@ -575,8 +619,9 @@ model Room {
   createdAt      DateTime       @default(now())
   deletedAt      DateTime?
 
-  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  chairs   Chair[]
+  location            Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  chairs              Chair[]
+  appointmentServices AppointmentService[]
 
   @@unique([locationId, name])
   @@index([organizationId])
@@ -610,7 +655,8 @@ model Equipment {
   createdAt      DateTime       @default(now())
   deletedAt      DateTime?
 
-  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  location            Location                      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  serviceRequirements ServiceEquipmentRequirement[]
 
   @@unique([locationId, name])
   @@index([organizationId])
@@ -632,7 +678,8 @@ model TaxRate {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  orderLineItems OrderLineItem[]
 
   @@index([organizationId])
 }
@@ -674,19 +721,22 @@ model StaffProfile {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  member          OrganizationMember    @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  skills          StaffSkill[]
-  certifications  StaffCertification[]
-  workingHours    StaffWorkingHour[]
-  shifts          Shift[]
-  leaveRequests   LeaveRequest[]
-  payRates        StaffPayRate[]
-  commissionRules StaffCommissionRule[]
-  targets         StaffTarget[]
-  reviews         PerformanceReview[]
-  attendance      AttendanceRecord[]
-  documents       StaffDocument[]
+  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member              OrganizationMember    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  skills              StaffSkill[]
+  certifications      StaffCertification[]
+  workingHours        StaffWorkingHour[]
+  shifts              Shift[]
+  leaveRequests       LeaveRequest[]
+  payRates            StaffPayRate[]
+  commissionRules     StaffCommissionRule[]
+  targets             StaffTarget[]
+  reviews             PerformanceReview[]
+  attendance          AttendanceRecord[]
+  documents           StaffDocument[]
+  appointmentServices AppointmentService[]
+  waitlistEntries     WaitlistEntry[]
+  tippedOrders        Order[]
 
   @@index([organizationId, status])
 }
@@ -710,14 +760,15 @@ model Skill {
   category       String?
   createdAt      DateTime @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  staff        StaffSkill[]
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  staff               StaffSkill[]
+  serviceRequirements ServiceSkillRequirement[]
 
   @@unique([organizationId, name])
 }
 
 model StaffSkill {
-  organizationId String                              // denormalized from StaffProfile — RLS needs a column on this row, not just a transitive FK
+  organizationId String // denormalized from StaffProfile — RLS needs a column on this row, not just a transitive FK
   staffId        String
   skillId        String
   proficiency    SkillProficiency @default(INTERMEDIATE)
@@ -752,12 +803,12 @@ model StaffCertification {
 }
 
 model StaffWorkingHour {
-  id             String   @id @default(uuid(7))
+  id             String  @id @default(uuid(7))
   organizationId String
   staffId        String
   locationId     String
   dayOfWeek      Int
-  isOff          Boolean  @default(true)
+  isOff          Boolean @default(true)
   startTime      String?
   endTime        String?
   breakStart     String?
@@ -940,4 +991,1209 @@ model StaffDocument {
 
   @@index([organizationId])
   @@index([staffId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: Service Management
+// Design reference: docs/phase-4-service-management.md
+// ---------------------------------------------------------------------------
+
+model ServiceCategory {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  name           String
+  description    String?
+  sortOrder      Int      @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  services     Service[]
+
+  @@unique([organizationId, name])
+}
+
+model Service {
+  id                  String        @id @default(uuid(7))
+  organizationId      String
+  categoryId          String?
+  name                String
+  description         String?
+  durationMinutes     Int
+  priceMinor          Int
+  currency            String        @default("USD")
+  bufferBeforeMinutes Int           @default(0)
+  bufferAfterMinutes  Int           @default(0)
+  requiresRoom        Boolean       @default(false)
+  taxRateId           String?
+  status              ServiceStatus @default(ACTIVE)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  organization        Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category            ServiceCategory?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  priceOptions        ServicePriceOption[]
+  addOnLinks          ServiceAddOnLink[]
+  skillReqs           ServiceSkillRequirement[]
+  equipmentReqs       ServiceEquipmentRequirement[]
+  packageItems        PackageItem[]
+  benefitLinks        MembershipPlanBenefit[]
+  appointmentServices AppointmentService[]
+  waitlistEntries     WaitlistEntry[]
+  orderLineItems      OrderLineItem[]
+  productConsumption  ServiceProductConsumption[]
+
+  @@index([organizationId, status])
+  @@index([categoryId])
+}
+
+enum ServiceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model ServicePriceOption {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  serviceId       String
+  label           String
+  durationMinutes Int
+  priceMinor      Int
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  service             Service              @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  appointmentServices AppointmentService[]
+
+  @@unique([serviceId, label])
+}
+
+model ServiceAddOn {
+  id              String        @id @default(uuid(7))
+  organizationId  String
+  name            String
+  description     String?
+  priceMinor      Int
+  durationMinutes Int           @default(0)
+  status          ServiceStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now())
+
+  organization             Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceLinks             ServiceAddOnLink[]
+  appointmentServiceAddOns AppointmentServiceAddOn[]
+
+  @@unique([organizationId, name])
+}
+
+model ServiceAddOnLink {
+  serviceId      String
+  addOnId        String
+  organizationId String
+
+  service Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  addOn   ServiceAddOn @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, addOnId])
+}
+
+model Package {
+  id             String        @id @default(uuid(7))
+  organizationId String
+  name           String
+  description    String?
+  priceMinor     Int
+  validityDays   Int?
+  status         ServiceStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items            PackageItem[]
+  customerPackages CustomerPackage[]
+  orderLineItems   OrderLineItem[]
+
+  @@unique([organizationId, name])
+}
+
+model PackageItem {
+  id             String @id @default(uuid(7))
+  organizationId String
+  packageId      String
+  serviceId      String
+  quantity       Int    @default(1)
+
+  package        Package                     @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  service        Service                     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  orderLineItems OrderLineItem[]
+  redemptions    CustomerPackageRedemption[]
+
+  @@unique([packageId, serviceId])
+}
+
+model MembershipPlan {
+  id             String        @id @default(uuid(7))
+  organizationId String
+  name           String
+  description    String?
+  priceMinor     Int
+  billingCycle   BillingCycle
+  discountBps    Int           @default(0)
+  status         ServiceStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+
+  organization        Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  benefits            MembershipPlanBenefit[]
+  customerMemberships CustomerMembership[]
+  orderLineItems      OrderLineItem[]
+
+  @@unique([organizationId, name])
+}
+
+model MembershipPlanBenefit {
+  id               String @id @default(uuid(7))
+  organizationId   String
+  membershipPlanId String
+  serviceId        String
+  creditsPerPeriod Int    @default(1)
+
+  membershipPlan MembershipPlan @relation(fields: [membershipPlanId], references: [id], onDelete: Cascade)
+  service        Service        @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipPlanId, serviceId])
+}
+
+model GiftCardProduct {
+  id             String        @id @default(uuid(7))
+  organizationId String
+  name           String
+  valueMinor     Int
+  status         ServiceStatus @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  orderLineItems OrderLineItem[]
+  issuedCards    GiftCard[]
+
+  @@unique([organizationId, name])
+}
+
+model ServiceSkillRequirement {
+  serviceId      String
+  skillId        String
+  organizationId String
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, skillId])
+}
+
+model ServiceEquipmentRequirement {
+  serviceId      String
+  equipmentId    String
+  organizationId String
+  quantity       Int    @default(1)
+
+  service   Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, equipmentId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: Customer CRM
+// Design reference: docs/phase-5-customer-crm.md
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id                 String         @id @default(uuid(7))
+  organizationId     String
+  name               String
+  email              String?
+  phone              String?
+  dateOfBirth        DateTime?      @db.Date
+  gender             String?
+  addressLine1       String?
+  addressLine2       String?
+  city               String?
+  state              String?
+  postalCode         String?
+  country            String?
+  tags               String[]       @default([])
+  source             String?
+  status             CustomerStatus @default(ACTIVE)
+  medicalNotes       String?
+  preferences        Json?
+  aiSummary          String?
+  loyaltyPoints      Int            @default(0)
+  walletBalanceMinor Int            @default(0)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  notes               CustomerNote[]
+  files               CustomerFile[]
+  allergies           CustomerAllergy[]
+  colorFormulas       CustomerColorFormula[]
+  consentForms        CustomerConsentForm[]
+  loyaltyTransactions CustomerLoyaltyTransaction[]
+  walletTransactions  CustomerWalletTransaction[]
+  memberships         CustomerMembership[]
+  packages            CustomerPackage[]
+  reviews             CustomerReview[]
+  communications      CustomerCommunication[]
+  referralsMade       CustomerReferral[]           @relation("Referrer")
+  referralsReceived   CustomerReferral[]           @relation("Referred")
+  appointments        Appointment[]
+  waitlistEntries     WaitlistEntry[]
+  orders              Order[]
+  giftCardsPurchased  GiftCard[]
+  campaignRecipients  CampaignRecipient[]
+
+  @@index([organizationId, status])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([phone(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+enum CustomerStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+model CustomerNote {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  authorUserId   String?
+  body           String
+  pinned         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerFile {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  fileId         String
+  category       String?
+  createdAt      DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  file     File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerAllergy {
+  id             String           @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  allergen       String
+  severity       AllergySeverity?
+  note           String?
+  createdAt      DateTime         @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+enum AllergySeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model CustomerColorFormula {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  name           String
+  formula        String
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerConsentForm {
+  id             String            @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  title          String
+  fileId         String?
+  signedAt       DateTime?
+  status         ConsentFormStatus @default(PENDING)
+  createdAt      DateTime          @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  file     File?    @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, createdAt])
+}
+
+enum ConsentFormStatus {
+  PENDING
+  SIGNED
+  EXPIRED
+}
+
+model CustomerLoyaltyTransaction {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  customerId      String
+  points          Int
+  reason          String
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerWalletTransaction {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  customerId      String
+  amountMinor     Int
+  reason          String
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerMembership {
+  id               String          @id @default(uuid(7))
+  organizationId   String
+  customerId       String
+  membershipPlanId String
+  status           OwnershipStatus @default(ACTIVE)
+  startedAt        DateTime        @default(now())
+  endsAt           DateTime?
+  createdAt        DateTime        @default(now())
+
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  membershipPlan MembershipPlan @relation(fields: [membershipPlanId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+enum OwnershipStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+}
+
+model CustomerPackage {
+  id             String          @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  packageId      String
+  purchasedAt    DateTime        @default(now())
+  expiresAt      DateTime?
+  status         OwnershipStatus @default(ACTIVE)
+  createdAt      DateTime        @default(now())
+
+  customer       Customer                    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  package        Package                     @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  orderLineItems OrderLineItem[]
+  redemptions    CustomerPackageRedemption[]
+
+  @@index([customerId])
+}
+
+model CustomerReview {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  customerId     String
+  rating         Int
+  comment        String?
+  createdAt      DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerCommunication {
+  id               String                 @id @default(uuid(7))
+  organizationId   String
+  customerId       String
+  channel          CommunicationChannel
+  direction        CommunicationDirection
+  subject          String?
+  body             String?
+  occurredAt       DateTime               @default(now())
+  createdByUserId  String?
+  assignedToUserId String?
+  isRead           Boolean                @default(true)
+  isInternalNote   Boolean                @default(false)
+  fileId           String?
+  createdAt        DateTime               @default(now())
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedTo User?    @relation("CommunicationAssignedTo", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  file       File?    @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, occurredAt])
+  @@index([organizationId, isRead])
+  @@index([assignedToUserId])
+}
+
+enum CommunicationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  CALL
+  IN_PERSON
+  OTHER
+}
+
+enum CommunicationDirection {
+  INBOUND
+  OUTBOUND
+}
+
+model CustomerReferral {
+  id                 String         @id @default(uuid(7))
+  organizationId     String
+  referrerCustomerId String
+  referredCustomerId String
+  status             ReferralStatus @default(PENDING)
+  createdAt          DateTime       @default(now())
+
+  referrer Customer @relation("Referrer", fields: [referrerCustomerId], references: [id], onDelete: Cascade)
+  referred Customer @relation("Referred", fields: [referredCustomerId], references: [id], onDelete: Cascade)
+
+  @@unique([referrerCustomerId, referredCustomerId])
+}
+
+enum ReferralStatus {
+  PENDING
+  CONVERTED
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6: Booking Engine
+// Design reference: docs/phase-6-booking-engine.md
+// ---------------------------------------------------------------------------
+
+model Appointment {
+  id                   String            @id @default(uuid(7))
+  organizationId       String
+  locationId           String
+  customerId           String
+  status               AppointmentStatus @default(SCHEDULED)
+  startAt              DateTime
+  endAt                DateTime
+  source               AppointmentSource @default(STAFF_BOOKED)
+  notes                String?
+  checkedInAt          DateTime?
+  checkedOutAt         DateTime?
+  cancelledAt          DateTime?
+  cancelledReason      String?
+  cancelledByUserId    String?
+  createdByUserId      String
+  recurrenceGroupId    String?
+  recurrenceLabel      String?
+  depositRequiredMinor Int?
+  depositStatus        DepositStatus     @default(NONE)
+  waitlistEntryId      String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  customer     Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  services     AppointmentService[]
+  orders       Order[]
+
+  @@index([organizationId, locationId, startAt])
+  @@index([customerId])
+  @@index([recurrenceGroupId])
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentSource {
+  STAFF_BOOKED
+  WALK_IN
+  ONLINE
+}
+
+enum DepositStatus {
+  NONE
+  REQUIRED
+  PAID
+}
+
+/// `status` is denormalized from the parent Appointment (kept in sync by application code on
+/// every status transition) so the anti-double-booking EXCLUDE constraints (added by raw SQL in
+/// this phase's migration — Prisma has no schema-level construct for them) can exclude
+/// cancelled/no-show rows from conflicting: EXCLUDE predicates can only reference columns on the
+/// same table, so `status` has to live here too, not just be joined from Appointment.
+model AppointmentService {
+  id              String            @id @default(uuid(7))
+  organizationId  String
+  appointmentId   String
+  serviceId       String
+  priceOptionId   String?
+  staffId         String
+  roomId          String?
+  status          AppointmentStatus @default(SCHEDULED)
+  startAt         DateTime
+  endAt           DateTime
+  durationMinutes Int
+  priceMinor      Int
+  sortOrder       Int               @default(0)
+
+  appointment Appointment               @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  service     Service                   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  priceOption ServicePriceOption?       @relation(fields: [priceOptionId], references: [id], onDelete: SetNull)
+  staff       StaffProfile              @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  room        Room?                     @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  addOns      AppointmentServiceAddOn[]
+
+  @@index([appointmentId])
+  @@index([staffId, startAt])
+  @@index([roomId, startAt])
+}
+
+model AppointmentServiceAddOn {
+  id                   String @id @default(uuid(7))
+  organizationId       String
+  appointmentServiceId String
+  addOnId              String
+  priceMinor           Int
+
+  appointmentService AppointmentService @relation(fields: [appointmentServiceId], references: [id], onDelete: Cascade)
+  addOn              ServiceAddOn       @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentServiceId])
+}
+
+model WaitlistEntry {
+  id                   String         @id @default(uuid(7))
+  organizationId       String
+  locationId           String
+  customerId           String
+  serviceId            String
+  staffId              String?
+  preferredStartAfter  DateTime?
+  preferredStartBefore DateTime?
+  status               WaitlistStatus @default(WAITING)
+  createdAt            DateTime       @default(now())
+
+  location     Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  service      Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  staff        StaffProfile? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, locationId, status])
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  BOOKED
+  EXPIRED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------------
+// Phase 7: Calendar Engine
+// Design reference: docs/phase-7-calendar-engine.md
+// ---------------------------------------------------------------------------
+
+model CalendarSavedView {
+  id             String           @id @default(uuid(7))
+  organizationId String
+  userId         String
+  name           String
+  viewMode       CalendarViewMode @default(DAY)
+  groupBy        CalendarGroupBy  @default(STAFF)
+  filters        Json?
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
+}
+
+enum CalendarViewMode {
+  DAY
+  WEEK
+  MONTH
+}
+
+enum CalendarGroupBy {
+  STAFF
+  ROOM
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8: Payments & POS
+// Design reference: docs/phase-8-payments-pos.md
+// ---------------------------------------------------------------------------
+
+model Order {
+  id              String      @id @default(uuid(7))
+  organizationId  String
+  locationId      String
+  customerId      String?
+  appointmentId   String?
+  status          OrderStatus @default(COMPLETED)
+  subtotalMinor   Int
+  discountMinor   Int         @default(0)
+  taxMinor        Int         @default(0)
+  tipMinor        Int         @default(0)
+  tipStaffId      String?
+  totalMinor      Int
+  createdByUserId String
+  createdAt       DateTime    @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location        @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  customer     Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  appointment  Appointment?    @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  createdBy    User            @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  tipStaff     StaffProfile?   @relation(fields: [tipStaffId], references: [id], onDelete: SetNull)
+  lines        OrderLineItem[]
+  discounts    OrderDiscount[]
+  payments     OrderPayment[]
+
+  @@index([organizationId, locationId, createdAt])
+  @@index([customerId])
+}
+
+enum OrderStatus {
+  COMPLETED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+model OrderLineItem {
+  id                String            @id @default(uuid(7))
+  organizationId    String
+  orderId           String
+  kind              OrderLineItemKind
+  serviceId         String?
+  giftCardProductId String?
+  membershipPlanId  String?
+  packageId         String?
+  customerPackageId String?
+  packageItemId     String?
+  taxRateId         String?
+  staffId           String?
+  productId         String?
+  description       String
+  quantity          Int               @default(1)
+  unitPriceMinor    Int
+  taxMinor          Int               @default(0)
+  totalMinor        Int
+
+  order             Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service           Service?                   @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  giftCardProduct   GiftCardProduct?           @relation(fields: [giftCardProductId], references: [id], onDelete: SetNull)
+  membershipPlan    MembershipPlan?            @relation(fields: [membershipPlanId], references: [id], onDelete: SetNull)
+  packageRef        Package?                   @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  customerPackage   CustomerPackage?           @relation(fields: [customerPackageId], references: [id], onDelete: SetNull)
+  packageItem       PackageItem?               @relation(fields: [packageItemId], references: [id], onDelete: SetNull)
+  taxRate           TaxRate?                   @relation(fields: [taxRateId], references: [id], onDelete: SetNull)
+  product           Product?                   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  packageRedemption CustomerPackageRedemption?
+  stockMovements    StockMovement[]
+
+  @@index([orderId])
+}
+
+enum OrderLineItemKind {
+  SERVICE
+  GIFT_CARD_PRODUCT
+  MEMBERSHIP_PLAN
+  PACKAGE
+  PACKAGE_REDEMPTION
+  WALLET_TOPUP
+  PRODUCT
+}
+
+model OrderDiscount {
+  id             String         @id @default(uuid(7))
+  organizationId String
+  orderId        String
+  couponId       String?
+  source         DiscountSource
+  amountMinor    Int
+  reason         String?
+
+  order  Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  coupon Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+enum DiscountSource {
+  COUPON
+  MEMBERSHIP
+  MANUAL
+}
+
+model Coupon {
+  id              String     @id @default(uuid(7))
+  organizationId  String
+  code            String
+  type            CouponType
+  valueBps        Int?
+  amountMinor     Int?
+  maxRedemptions  Int?
+  redemptionCount Int        @default(0)
+  expiresAt       DateTime?
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  discounts    OrderDiscount[]
+
+  @@unique([organizationId, code])
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+}
+
+model OrderPayment {
+  id                  String        @id @default(uuid(7))
+  organizationId      String
+  orderId             String
+  method              PaymentMethod
+  amountMinor         Int
+  refundedMinor       Int           @default(0)
+  giftCardId          String?
+  cashDrawerSessionId String?
+  createdAt           DateTime      @default(now())
+
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  giftCard          GiftCard?          @relation(fields: [giftCardId], references: [id], onDelete: SetNull)
+  cashDrawerSession CashDrawerSession? @relation(fields: [cashDrawerSessionId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  WALLET
+  GIFT_CARD
+}
+
+model GiftCard {
+  id                    String         @id @default(uuid(7))
+  organizationId        String
+  code                  String
+  giftCardProductId     String?
+  initialValueMinor     Int
+  balanceMinor          Int
+  status                GiftCardStatus @default(ACTIVE)
+  purchasedByCustomerId String?
+  issuedAt              DateTime       @default(now())
+
+  organization        Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  giftCardProduct     GiftCardProduct? @relation(fields: [giftCardProductId], references: [id], onDelete: SetNull)
+  purchasedByCustomer Customer?        @relation(fields: [purchasedByCustomerId], references: [id], onDelete: SetNull)
+  payments            OrderPayment[]
+
+  @@unique([organizationId, code])
+}
+
+enum GiftCardStatus {
+  ACTIVE
+  DEPLETED
+  VOID
+}
+
+model CustomerPackageRedemption {
+  id                String   @id @default(uuid(7))
+  organizationId    String
+  customerPackageId String
+  packageItemId     String
+  orderLineItemId   String   @unique
+  createdAt         DateTime @default(now())
+
+  customerPackage CustomerPackage @relation(fields: [customerPackageId], references: [id], onDelete: Cascade)
+  packageItem     PackageItem     @relation(fields: [packageItemId], references: [id], onDelete: Cascade)
+  orderLineItem   OrderLineItem   @relation(fields: [orderLineItemId], references: [id], onDelete: Cascade)
+
+  @@index([customerPackageId, packageItemId])
+}
+
+model CashDrawerSession {
+  id                  String           @id @default(uuid(7))
+  organizationId      String
+  locationId          String
+  openedByUserId      String
+  openingFloatMinor   Int
+  status              CashDrawerStatus @default(OPEN)
+  closedByUserId      String?
+  closingCountedMinor Int?
+  expectedMinor       Int?
+  varianceMinor       Int?
+  openedAt            DateTime         @default(now())
+  closedAt            DateTime?
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  openedBy     User           @relation("CashDrawerSessionOpenedBy", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  closedBy     User?          @relation("CashDrawerSessionClosedBy", fields: [closedByUserId], references: [id], onDelete: SetNull)
+  payments     OrderPayment[]
+
+  @@index([organizationId, locationId, status])
+}
+
+enum CashDrawerStatus {
+  OPEN
+  CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9: Inventory
+// Design reference: docs/phase-9-inventory.md
+// ---------------------------------------------------------------------------
+
+model Vendor {
+  id             String       @id @default(uuid(7))
+  organizationId String
+  name           String
+  contactName    String?
+  email          String?
+  phone          String?
+  notes          String?
+  status         VendorStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now())
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([organizationId, name])
+}
+
+enum VendorStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Product {
+  id               String        @id @default(uuid(7))
+  organizationId   String
+  name             String
+  sku              String
+  barcode          String?
+  costMinor        Int
+  priceMinor       Int?
+  reorderThreshold Int           @default(0)
+  status           ServiceStatus @default(ACTIVE)
+  createdAt        DateTime      @default(now())
+
+  organization       Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  stock              ProductStock[]
+  movements          StockMovement[]
+  purchaseOrderLines PurchaseOrderLineItem[]
+  transfers          StockTransfer[]
+  consumptionLinks   ServiceProductConsumption[]
+  orderLineItems     OrderLineItem[]
+
+  @@unique([organizationId, sku])
+  @@index([organizationId, status])
+}
+
+model ProductStock {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  productId      String
+  locationId     String
+  quantityOnHand Int      @default(0)
+  updatedAt      DateTime @updatedAt
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, locationId])
+}
+
+model StockMovement {
+  id              String            @id @default(uuid(7))
+  organizationId  String
+  productId       String
+  locationId      String
+  kind            StockMovementKind
+  quantityDelta   Int
+  reason          String?
+  expiresAt       DateTime?
+  purchaseOrderId String?
+  orderLineItemId String?
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+
+  product       Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  location      Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  orderLineItem OrderLineItem? @relation(fields: [orderLineItemId], references: [id], onDelete: SetNull)
+  createdBy     User           @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([productId, locationId, createdAt])
+  @@index([organizationId, kind, expiresAt])
+}
+
+enum StockMovementKind {
+  RECEIVED
+  SOLD
+  CONSUMED
+  ADJUSTED
+  TRANSFER_IN
+  TRANSFER_OUT
+}
+
+model PurchaseOrder {
+  id              String              @id @default(uuid(7))
+  organizationId  String
+  locationId      String
+  vendorId        String
+  status          PurchaseOrderStatus @default(DRAFT)
+  orderedAt       DateTime?
+  receivedAt      DateTime?
+  createdByUserId String
+  createdAt       DateTime            @default(now())
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  location     Location                @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  vendor       Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy    User                    @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  lines        PurchaseOrderLineItem[]
+  movements    StockMovement[]
+
+  @@index([organizationId, locationId, status])
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrderLineItem {
+  id               String @id @default(uuid(7))
+  organizationId   String
+  purchaseOrderId  String
+  productId        String
+  quantityOrdered  Int
+  quantityReceived Int    @default(0)
+  unitCostMinor    Int
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+}
+
+model StockTransfer {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  productId       String
+  fromLocationId  String
+  toLocationId    String
+  quantity        Int
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fromLocation Location     @relation("StockTransferFrom", fields: [fromLocationId], references: [id], onDelete: Cascade)
+  toLocation   Location     @relation("StockTransferTo", fields: [toLocationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, productId])
+}
+
+model ServiceProductConsumption {
+  id                 String @id @default(uuid(7))
+  organizationId     String
+  serviceId          String
+  productId          String
+  quantityPerService Int    @default(1)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, productId])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 10: Marketing
+// Design reference: docs/phase-10-marketing.md
+// ---------------------------------------------------------------------------
+
+model Campaign {
+  id                   String           @id @default(uuid(7))
+  organizationId       String
+  name                 String
+  channel              CampaignChannel
+  audienceType         CampaignAudience
+  audienceTag          String?
+  audienceInactiveDays Int?
+  subject              String?
+  body                 String
+  status               CampaignStatus   @default(DRAFT)
+  sentAt               DateTime?
+  sentCount            Int              @default(0)
+  failedCount          Int              @default(0)
+  createdByUserId      String
+  createdAt            DateTime         @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User                @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  recipients   CampaignRecipient[]
+
+  @@index([organizationId, status])
+}
+
+enum CampaignChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum CampaignAudience {
+  ALL
+  TAG
+  BIRTHDAY_MONTH
+  INACTIVE_DAYS
+}
+
+enum CampaignStatus {
+  DRAFT
+  SENT
+}
+
+model CampaignRecipient {
+  id             String                  @id @default(uuid(7))
+  organizationId String
+  campaignId     String
+  customerId     String
+  status         CampaignRecipientStatus
+  error          String?
+  sentAt         DateTime                @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([customerId])
+}
+
+enum CampaignRecipientStatus {
+  SENT
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Phase 13: Communication
+// Design reference: docs/phase-13-communication.md
+// ---------------------------------------------------------------------------
+
+model MessageTemplate {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  name            String
+  body            String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, name])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 14: Automation Engine
+// Design reference: docs/phase-14-automation-engine.md
+// ---------------------------------------------------------------------------
+
+model Workflow {
+  id              String              @id @default(uuid(7))
+  organizationId  String
+  name            String
+  triggerType     WorkflowTriggerType
+  isActive        Boolean             @default(true)
+  createdByUserId String
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User             @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  actions      WorkflowAction[]
+  runs         WorkflowRun[]
+
+  @@index([organizationId, triggerType, isActive])
+}
+
+enum WorkflowTriggerType {
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_COMPLETED
+  CUSTOMER_CREATED
+  ORDER_COMPLETED
+  LOW_STOCK
+}
+
+model WorkflowAction {
+  id             String             @id @default(uuid(7))
+  organizationId String
+  workflowId     String
+  sortOrder      Int                @default(0)
+  actionType     WorkflowActionType
+  config         Json
+
+  workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([workflowId, sortOrder])
+}
+
+enum WorkflowActionType {
+  NOTIFY_OWNER
+  SEND_CUSTOMER_MESSAGE
+  ADD_CUSTOMER_TAG
+  NOTIFY_WAITLIST
+}
+
+model WorkflowRun {
+  id             String   @id @default(uuid(7))
+  organizationId String
+  workflowId     String
+  triggerContext Json
+  actionResults  Json
+  ranAt          DateTime @default(now())
+
+  workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([workflowId, ranAt])
 }

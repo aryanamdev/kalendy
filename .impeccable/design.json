@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-17T00:30:00Z",
+  "title": "Design System: Appointment OS",
+  "extensions": {
+    "colorMeta": {
+      "deep-sage": {
+        "role": "primary",
+        "displayName": "Deep Sage",
+        "canonical": "oklch(0.45 0.13 155)",
+        "tonalRamp": [
+          "oklch(0.150 0.13 155)",
+          "oklch(0.264 0.13 155)",
+          "oklch(0.379 0.13 155)",
+          "oklch(0.493 0.13 155)",
+          "oklch(0.607 0.13 155)",
+          "oklch(0.721 0.13 155)",
+          "oklch(0.836 0.13 155)",
+          "oklch(0.950 0.13 155)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.150 0 0)",
+          "oklch(0.264 0 0)",
+          "oklch(0.379 0 0)",
+          "oklch(0.493 0 0)",
+          "oklch(0.607 0 0)",
+          "oklch(0.721 0 0)",
+          "oklch(0.836 0 0)",
+          "oklch(0.950 0 0)"
+        ]
+      },
+      "alert": {
+        "role": "state",
+        "displayName": "Alert",
+        "canonical": "oklch(0.577 0.245 27.325)",
+        "tonalRamp": [
+          "oklch(0.150 0.245 27.325)",
+          "oklch(0.264 0.245 27.325)",
+          "oklch(0.379 0.245 27.325)",
+          "oklch(0.493 0.245 27.325)",
+          "oklch(0.607 0.245 27.325)",
+          "oklch(0.721 0.245 27.325)",
+          "oklch(0.836 0.245 27.325)",
+          "oklch(0.950 0.245 27.325)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles only, one per screen (PageHeader)."
+      },
+      "title": { "displayName": "Title", "purpose": "Card titles and in-page section headers." },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default weight for table cells, form values, list content."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field hints, descriptions, badge text, timestamps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-low",
+        "value": "shadow-md",
+        "purpose": "Dropdown menus, popovers, select listboxes."
+      },
+      {
+        "name": "overlay-high",
+        "value": "shadow-lg",
+        "purpose": "Sheets and larger floating menus."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single primary action on a screen (Add service, Save changes, etc).",
+      "html": "<button class=\"ds-btn-primary\">Add customer</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid transparent; background: oklch(0.45 0.13 155); color: oklch(0.985 0 0); font-size: 14px; font-weight: 500; white-space: nowrap; transition: all 0.15s; } .ds-btn-primary:hover { background: color-mix(in oklch, oklch(0.45 0.13 155) 80%, transparent); } .ds-btn-primary:focus-visible { outline: none; border-color: oklch(0.45 0.13 155); box-shadow: 0 0 0 3px oklch(0.45 0.13 155 / 50%); } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action alongside a primary button (Cancel, Retire).",
+      "html": "<button class=\"ds-btn-outline\">Cancel</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid oklch(0.922 0 0); background: oklch(1 0 0); color: oklch(0.145 0 0); font-size: 14px; font-weight: 500; white-space: nowrap; transition: all 0.15s; } .ds-btn-outline:hover { background: oklch(0.97 0 0); } .ds-btn-outline:focus-visible { outline: none; border-color: oklch(0.45 0.13 155); box-shadow: 0 0 0 3px oklch(0.45 0.13 155 / 50%); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard form field used across every create/edit form in the app.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Jane Doe\" />",
+      "css": ".ds-input { height: 32px; width: 100%; padding: 4px 10px; border-radius: 10px; border: 1px solid oklch(0.922 0 0); background: transparent; color: oklch(0.145 0 0); font-size: 14px; transition: border-color 0.15s, box-shadow 0.15s; } .ds-input::placeholder { color: oklch(0.556 0 0); } .ds-input:focus-visible { outline: none; border-color: oklch(0.45 0.13 155); box-shadow: 0 0 0 3px oklch(0.45 0.13 155 / 50%); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The default content container — flat, ring-bordered, never shadowed at rest.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Jane Doe</div><div class=\"ds-card-desc\">jane@example.com</div></div>",
+      "css": ".ds-card { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: 14px; background: oklch(1 0 0); box-shadow: 0 0 0 1px oklch(0.145 0 0 / 10%); } .ds-card-title { font-size: 16px; font-weight: 500; line-height: 1.375; color: oklch(0.145 0 0); } .ds-card-desc { font-size: 14px; color: oklch(0.556 0 0); }"
+    },
+    {
+      "name": "Default Badge",
+      "kind": "chip",
+      "refersTo": "badge-default",
+      "description": "Status marker (role, ACTIVE/ARCHIVED, plan tier) — pill-shaped, non-interactive.",
+      "html": "<span class=\"ds-badge\">Active</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 2px 8px; border-radius: 26px; background: oklch(0.45 0.13 155); color: oklch(0.985 0 0); font-size: 12px; font-weight: 500; white-space: nowrap; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Ledger",
+    "overview": "Appointment OS is a system of record, and it looks like one. Every screen exists to help an Owner or a Staff member see something true and act on it fast — scheduling, staff, services, customers, billing — so the interface gets out of the way of the data rather than performing on top of it. The palette is almost entirely neutral, with one deliberate accent (Deep Sage) doing all the work of hierarchy, confirmation, and call-to-action. Surfaces stay flat at rest — a hairline ring, not a shadow — because a ledger doesn't need to convince you it's important; it just needs to be legible. Depth is reserved for the moments something is genuinely floating above the page: a menu, a dialog, a popover. This system explicitly rejects the bloated-enterprise-SaaS trap: no dense chrome, no decorative toolbars, no jargon-heavy visual weight standing in for actual information architecture. Precision reads as confidence here, not as coldness — every control is exact and unhurried, sized for a person doing this task fifty times a day, not for a screenshot.",
+    "keyCharacteristics": [
+      "One accent color (Deep Sage), used sparingly and consistently for primary actions and active state",
+      "Flat, ring-bordered surfaces at rest; shadow appears only on transient overlays",
+      "A single type family (Geist) carrying the whole hierarchy through weight and size, not multiple fonts",
+      "No true display scale — the largest text in the system is a page headline, never a marketing hero",
+      "Fully rounded pills for status/badges; a tighter, shared radius scale for everything load-bearing"
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Deep Sage is the only saturated color in the system. It marks exactly one thing per screen: the primary action, or the currently-active state.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Warm-Neutral Rule",
+        "body": "Neutrals are chroma-0 OKLCH gray, not warm-tinted. This system is precise, not cozy.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Hero Rule",
+        "body": "If a piece of text would only make sense at Display size, it belongs on a marketing site, not here. Cap out at Headline.",
+        "section": "typography"
+      },
+      {
+        "name": "The Floating-Only Rule",
+        "body": "Shadow exists exclusively on elements in a portal/overlay layer (menu, popover, dialog, sheet). A shadow anywhere else in the system is a bug, not a style choice.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Deep Sage for exactly one thing per screen: the primary action or the active state.",
+      "Do keep resting surfaces flat with a 1px hairline ring; reserve shadow for genuinely floating overlays.",
+      "Do use chroma-0 neutral gray for all non-accent surfaces and text.",
+      "Do cap prose line length at 65–75ch and use text-wrap: pretty for longer note/description text.",
+      "Do size destructive actions quietly (Alert at 10% fill), not as a loud solid-red button."
+    ],
+    "donts": [
+      "Don't build a bloated, jargon-heavy enterprise SaaS dashboard.",
+      "Don't introduce a second accent color.",
+      "Don't warm-tint the neutrals.",
+      "Don't put a shadow on anything that sits in normal page flow.",
+      "Don't introduce a Display-scale headline anywhere.",
+      "Don't pair Geist with a second typeface."
+    ]
+  }
+}

@@ -1,5 +1,13 @@
 import { describe, expect, it, beforeAll } from "vitest";
-import { generateToken, hashToken, encryptSecret, decryptSecret, rolloutBucket } from "../crypto";
+import {
+  generateToken,
+  hashToken,
+  encryptSecret,
+  decryptSecret,
+  encryptPii,
+  decryptPii,
+  rolloutBucket,
+} from "../crypto";
 
 describe("token generation/hashing", () => {
   it("generates unique, URL-safe tokens", () => {
@@ -39,6 +47,25 @@ describe("MFA secret encryption", () => {
     const [iv, tag, ct] = packed.split(":");
     const tampered = [iv, tag, Buffer.from("x".repeat(ct!.length)).toString("base64")].join(":");
     expect(() => decryptSecret(tampered)).toThrow();
+  });
+});
+
+describe("PII encryption", () => {
+  beforeAll(() => {
+    process.env["PII_ENCRYPTION_KEY"] = Buffer.alloc(32, 3).toString("base64");
+  });
+
+  it("round-trips plaintext through encrypt/decrypt", () => {
+    const plaintext = "Penicillin allergy — anaphylaxis risk.";
+    const packed = encryptPii(plaintext);
+    expect(packed).not.toContain(plaintext);
+    expect(decryptPii(packed)).toBe(plaintext);
+  });
+
+  it("uses a separate key from MFA encryption (cross-decryption fails)", () => {
+    process.env["MFA_ENCRYPTION_KEY"] = Buffer.alloc(32, 7).toString("base64");
+    const packed = encryptPii("some medical note");
+    expect(() => decryptSecret(packed)).toThrow();
   });
 });
 

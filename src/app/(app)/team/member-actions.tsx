@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,6 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api } from "@/lib/trpc/client";
+import { getErrorMessage } from "@/lib/trpc/error";
 
 interface Member {
   id: string;
@@ -117,6 +119,11 @@ export function MemberActions({
                 ))}
             </SelectContent>
           </Select>
+          {updateRole.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{getErrorMessage(updateRole.error)}</AlertDescription>
+            </Alert>
+          )}
           <DialogFooter>
             <Button
               disabled={updateRole.isPending}
@@ -136,6 +143,11 @@ export function MemberActions({
               They&apos;ll immediately lose access to this organization.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {remove.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{getErrorMessage(remove.error)}</AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
@@ -158,6 +170,11 @@ export function MemberActions({
               transferring it back.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {transferOwnership.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{getErrorMessage(transferOwnership.error)}</AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
