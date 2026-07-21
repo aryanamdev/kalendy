@@ -58,6 +58,7 @@ export async function getPreferences(userId: string) {
     label: c.label,
     inAppEnabled: byCategory.get(c.key)?.inAppEnabled ?? true,
     emailEnabled: byCategory.get(c.key)?.emailEnabled ?? true,
+    pushEnabled: byCategory.get(c.key)?.pushEnabled ?? true,
   }));
 }
 
@@ -69,7 +70,12 @@ export async function updatePreference(userId: string, input: UpdatePreferenceIn
       category: input.category,
       inAppEnabled: input.inAppEnabled,
       emailEnabled: input.emailEnabled,
+      pushEnabled: input.pushEnabled,
     },
-    update: { inAppEnabled: input.inAppEnabled, emailEnabled: input.emailEnabled },
+    update: {
+      inAppEnabled: input.inAppEnabled,
+      emailEnabled: input.emailEnabled,
+      pushEnabled: input.pushEnabled,
+    },
   });
 }

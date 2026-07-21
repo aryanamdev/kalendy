@@ -47,6 +47,9 @@ import { aiRouter } from "@/features/ai/server/router";
 import { inboxRouter } from "@/features/inbox/server/router";
 import { messageTemplatesRouter } from "@/features/message-templates/server/router";
 import { workflowsRouter } from "@/features/automation/server/router";
+import { pushRouter } from "@/features/push/server/router";
+import { apiKeysRouter } from "@/features/api-keys/server/router";
+import { webhooksRouter } from "@/features/webhooks/server/router";
 
 /**
  * Root router — every Phase 1 feature router from docs/phase-1-foundation.md §3, plus Phase 2's
@@ -109,6 +112,9 @@ export const appRouter = createTRPCRouter({
   inbox: inboxRouter,
   messageTemplates: messageTemplatesRouter,
   workflows: workflowsRouter,
+  push: pushRouter,
+  apiKeys: apiKeysRouter,
+  webhooks: webhooksRouter,
 });
 
 export type AppRouter = typeof appRouter;

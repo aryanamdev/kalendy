@@ -1,6 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { recordAudit } from "@/server/audit";
+import { runWorkflows } from "@/server/automation/run";
+import { dispatchWebhooks } from "@/server/webhooks/dispatch";
 import { generateGiftCardCode } from "@/features/gift-cards/server/service";
 import type {
   CheckoutInput,
@@ -535,7 +537,7 @@ export async function checkout(
     }
   }
 
-  return scopedDb.$transaction(async (tx) => {
+  const order = await scopedDb.$transaction(async (tx) => {
     const order = await tx.order.create({
       data: {
         organizationId,
@@ -655,6 +657,38 @@ export async function checkout(
 
     return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: ORDER_INCLUDE });
   });
+
+  const orderContext = {
+    orderId: order.id,
+    customerId: order.customerId ?? undefined,
+    locationId: order.locationId,
+  };
+  await runWorkflows(scopedDb, organizationId, "ORDER_COMPLETED", orderContext);
+  await dispatchWebhooks(scopedDb, organizationId, "ORDER_COMPLETED", orderContext);
+
+  const touchedProductIds = new Set<string>();
+  for (const line of priced) {
+    if (line.input.kind === "PRODUCT" && line.input.productId) {
+      touchedProductIds.add(line.input.productId);
+    } else if (line.input.kind === "SERVICE" && line.input.serviceId) {
+      const consumption = await scopedDb.serviceProductConsumption.findMany({
+        where: { serviceId: line.input.serviceId },
+      });
+      consumption.forEach((c) => touchedProductIds.add(c.productId));
+    }
+  }
+  for (const productId of touchedProductIds) {
+    const stock = await scopedDb.productStock.findFirst({
+      where: { productId, locationId: input.locationId },
+      include: { product: true },
+    });
+    if (stock && stock.quantityOnHand < stock.product.reorderThreshold) {
+      const lowStockContext = { productId, locationId: input.locationId };
+      await runWorkflows(scopedDb, organizationId, "LOW_STOCK", lowStockContext);
+      await dispatchWebhooks(scopedDb, organizationId, "LOW_STOCK", lowStockContext);
+    }
+  }
+  return order;
 }
 
 export async function listOrders(scopedDb: TenantScopedClient, input: ListOrdersInput) {

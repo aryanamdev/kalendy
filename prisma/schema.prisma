@@ -56,6 +56,9 @@ model User {
   communicationsAssigned   CustomerCommunication[]  @relation("CommunicationAssignedTo")
   messageTemplatesCreated  MessageTemplate[]
   workflowsCreated         Workflow[]
+  pushSubscriptions        PushSubscription[]
+  apiKeysCreated           ApiKey[]
+  webhookEndpointsCreated  WebhookEndpoint[]
 
   @@index([status])
   // Fuzzy member search (phase-1-foundation.md §4.9) — trigram indexes for ILIKE/similarity matching.
@@ -211,6 +214,8 @@ model Organization {
   campaigns          Campaign[]
   messageTemplates   MessageTemplate[]
   workflows          Workflow[]
+  apiKeys            ApiKey[]
+  webhookEndpoints   WebhookEndpoint[]
 
   @@index([status])
 }
@@ -479,10 +484,28 @@ model NotificationPreference {
   category     String
   inAppEnabled Boolean @default(true)
   emailEnabled Boolean @default(true)
+  pushEnabled  Boolean @default(true)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, category])
+}
+
+/**
+ * A browser's Web Push subscription (phase-15-mobile.md §0) — not tenant-scoped, same posture as
+ * Session/User: a device is a property of a user, not of any one organization.
+ */
+model PushSubscription {
+  id        String   @id @default(uuid(7))
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model File {
@@ -2196,4 +2219,67 @@ model WorkflowRun {
   workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
 
   @@index([workflowId, ranAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 16: Platform — public API keys + outbound webhooks (phase-16-platform.md)
+// ---------------------------------------------------------------------------
+
+/** A programmatic credential for the public REST API (phase-16-platform.md §1). Only the SHA-256
+  * hash is stored — same posture as password-reset/invite tokens (src/lib/crypto.ts) — the raw
+  * key is shown once, at creation, and never again. */
+model ApiKey {
+  id              String    @id @default(uuid(7))
+  organizationId  String
+  name            String
+  keyPrefix       String
+  hashedKey       String    @unique
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+}
+
+/** An outbound webhook subscription. `eventTypes` reuses the same domain-event vocabulary as
+  * Phase 14's `WorkflowTriggerType` (src/server/automation/run.ts) — a webhook and a workflow fire
+  * on exactly the same real events, just to a URL instead of an in-app action. */
+model WebhookEndpoint {
+  id              String   @id @default(uuid(7))
+  organizationId  String
+  url             String
+  secret          String
+  eventTypes      String[]
+  isActive        Boolean  @default(true)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User              @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  deliveries   WebhookDelivery[]
+
+  @@index([organizationId])
+}
+
+/** Append-only delivery log, like `AuditLog`/`WorkflowRun` — every attempt is recorded, success or
+  * failure, so a developer integrating with the webhook can see exactly what was sent and why a
+  * delivery failed. */
+model WebhookDelivery {
+  id                String   @id @default(uuid(7))
+  organizationId    String
+  webhookEndpointId String
+  eventType         String
+  payload           Json
+  statusCode        Int?
+  success           Boolean
+  error             String?
+  deliveredAt       DateTime @default(now())
+
+  webhookEndpoint WebhookEndpoint @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
+
+  @@index([webhookEndpointId, deliveredAt])
 }

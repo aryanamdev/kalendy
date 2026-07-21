@@ -51,3 +51,7 @@ export const forgotPasswordRateLimiter = new InMemoryRateLimiter(5, 60 * 60 * 10
 // sidestepped by rotating target emails; generous enough (20/hour) not to block a real onboarding
 // batch.
 export const inviteRateLimiter = new InMemoryRateLimiter(20, 60 * 60 * 1000);
+
+// Public API (phase-16-platform.md §2) — keyed per API key, not per IP, so one integration's
+// traffic can't starve another org's key sharing the same NAT/proxy.
+export const publicApiRateLimiter = new InMemoryRateLimiter(100, 60 * 1000);

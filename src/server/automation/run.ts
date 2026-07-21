@@ -1,6 +1,8 @@
+import type { Prisma } from "@/generated/prisma/client";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { emailProvider } from "@/server/email";
 import { messageProvider } from "@/server/messaging";
+import { sendPushJob } from "@/server/notify";
 import { interpolate } from "@/features/campaigns/server/service";
 
 export type WorkflowTriggerType =
@@ -63,8 +65,8 @@ export async function runWorkflows(
       data: {
         organizationId,
         workflowId: workflow.id,
-        triggerContext: context,
-        actionResults,
+        triggerContext: context as unknown as Prisma.InputJsonValue,
+        actionResults: actionResults as unknown as Prisma.InputJsonValue,
       },
     });
   }
@@ -84,15 +86,12 @@ async function executeAction(
       });
       if (!owner) throw new Error("No active owner to notify.");
       const { message } = config as { message?: string };
+      const title = "Workflow alert";
+      const body = message ?? "A workflow you set up just ran.";
       await scopedDb.notification.create({
-        data: {
-          userId: owner.userId,
-          organizationId,
-          category: "automation",
-          title: "Workflow alert",
-          body: message ?? "A workflow you set up just ran.",
-        },
+        data: { userId: owner.userId, organizationId, category: "automation", title, body },
       });
+      await sendPushJob({ userId: owner.userId, title, body });
       break;
     }
     case "SEND_CUSTOMER_MESSAGE": {

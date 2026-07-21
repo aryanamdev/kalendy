@@ -66,3 +66,20 @@ export async function withInviteTokenLookupContext<T>(
     return fn(tx);
   });
 }
+
+/**
+ * Public API authentication (phase-16-platform.md §1) starts from a bearer key, not an org
+ * membership — same class of problem as invite-token lookup above. Scoped to exactly the one
+ * `ApiKey` row whose `hashedKey` matches.
+ */
+export async function withApiKeyLookupContext<T>(
+  hashedKey: string,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw(
+      Prisma.sql`SELECT set_config('app.lookup_api_key_hash', ${hashedKey}, true)`,
+    );
+    return fn(tx);
+  });
+}

@@ -2,6 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { Prisma } from "@/generated/prisma/client";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { recordAudit } from "@/server/audit";
+import { runWorkflows } from "@/server/automation/run";
+import { dispatchWebhooks } from "@/server/webhooks/dispatch";
 import type {
   CreateProductInput,
   UpdateProductInput,
@@ -210,7 +212,7 @@ export async function adjustStock(
   const product = await scopedDb.product.findFirst({ where: { id: input.productId } });
   if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
 
-  return scopedDb.$transaction(async (tx) => {
+  const stock = await scopedDb.$transaction(async (tx) => {
     const stock = await tx.productStock.upsert({
       where: { productId_locationId: { productId: input.productId, locationId: input.locationId } },
       create: {
@@ -246,6 +248,13 @@ export async function adjustStock(
     });
     return stock;
   });
+
+  if (input.quantityDelta < 0 && stock.quantityOnHand < product.reorderThreshold) {
+    const context = { productId: input.productId, locationId: input.locationId };
+    await runWorkflows(scopedDb, organizationId, "LOW_STOCK", context);
+    await dispatchWebhooks(scopedDb, organizationId, "LOW_STOCK", context);
+  }
+  return stock;
 }
 
 export async function listTransfers(scopedDb: TenantScopedClient, locationId?: string) {

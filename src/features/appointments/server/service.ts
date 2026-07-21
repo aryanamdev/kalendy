@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from "uuid";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { recordAudit } from "@/server/audit";
 import { runWorkflows } from "@/server/automation/run";
+import { dispatchWebhooks } from "@/server/webhooks/dispatch";
 import { computeAvailableSlots, type TimeRange } from "./availability";
 import type {
   CreateAppointmentInput,
@@ -544,12 +545,14 @@ export async function cancelAppointment(
     });
   });
 
-  await runWorkflows(scopedDb, organizationId, "APPOINTMENT_CANCELLED", {
+  const cancelledContext = {
     appointmentId: appointment.id,
     customerId: appointment.customerId,
     locationId: appointment.locationId,
     serviceId: appointment.services[0]?.serviceId,
-  });
+  };
+  await runWorkflows(scopedDb, organizationId, "APPOINTMENT_CANCELLED", cancelledContext);
+  await dispatchWebhooks(scopedDb, organizationId, "APPOINTMENT_CANCELLED", cancelledContext);
 }
 
 export async function cancelSeries(
@@ -592,11 +595,13 @@ export async function cancelSeries(
   });
 
   for (const appointment of appointments) {
-    await runWorkflows(scopedDb, organizationId, "APPOINTMENT_CANCELLED", {
+    const context = {
       appointmentId: appointment.id,
       customerId: appointment.customerId,
       locationId: appointment.locationId,
-    });
+    };
+    await runWorkflows(scopedDb, organizationId, "APPOINTMENT_CANCELLED", context);
+    await dispatchWebhooks(scopedDb, organizationId, "APPOINTMENT_CANCELLED", context);
   }
   return { count: appointments.length };
 }
@@ -652,11 +657,13 @@ export async function checkOut(
     return result;
   });
 
-  await runWorkflows(scopedDb, organizationId, "APPOINTMENT_COMPLETED", {
+  const completedContext = {
     appointmentId: updated.id,
     customerId: updated.customerId,
     locationId: updated.locationId,
-  });
+  };
+  await runWorkflows(scopedDb, organizationId, "APPOINTMENT_COMPLETED", completedContext);
+  await dispatchWebhooks(scopedDb, organizationId, "APPOINTMENT_COMPLETED", completedContext);
   return updated;
 }
 
@@ -845,11 +852,13 @@ export async function bulkCancel(
   });
 
   for (const appointment of appointments) {
-    await runWorkflows(scopedDb, organizationId, "APPOINTMENT_CANCELLED", {
+    const context = {
       appointmentId: appointment.id,
       customerId: appointment.customerId,
       locationId: appointment.locationId,
-    });
+    };
+    await runWorkflows(scopedDb, organizationId, "APPOINTMENT_CANCELLED", context);
+    await dispatchWebhooks(scopedDb, organizationId, "APPOINTMENT_CANCELLED", context);
   }
   return result;
 }

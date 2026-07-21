@@ -1,4 +1,6 @@
+import { db } from "@/server/db/client";
 import { emailProvider, type SendEmailParams } from "@/server/email";
+import { pushProvider } from "@/server/push";
 
 /**
  * Hand-rolled minimal shape, not `Pick<PrismaClient, ...>` — see the identical note in
@@ -13,6 +15,7 @@ interface NotifyClient {
     findUnique: (args: { where: any }) => Promise<{
       inAppEnabled: boolean;
       emailEnabled: boolean;
+      pushEnabled: boolean;
     } | null>;
   };
 }
@@ -39,15 +42,23 @@ export interface EmailJob {
   text: string;
 }
 
+/** Resolved after the caller's transaction commits, by `sendPushJob` — see its docstring. */
+export interface PushJob {
+  userId: string;
+  title: string;
+  body: string;
+  linkUrl?: string;
+}
+
 async function getPreference(
   db: NotifyClient,
   userId: string,
   category: string,
-): Promise<{ inAppEnabled: boolean; emailEnabled: boolean }> {
+): Promise<{ inAppEnabled: boolean; emailEnabled: boolean; pushEnabled: boolean }> {
   const pref = await db.notificationPreference.findUnique({
     where: { userId_category: { userId, category } },
   });
-  return pref ?? { inAppEnabled: true, emailEnabled: true };
+  return pref ?? { inAppEnabled: true, emailEnabled: true, pushEnabled: true };
 }
 
 export async function notifyOrgMember(
@@ -61,7 +72,7 @@ export async function notifyOrgMember(
     linkUrl?: string;
     email?: SendEmailParams;
   },
-): Promise<EmailJob | null> {
+): Promise<{ email: EmailJob | null; push: PushJob | null }> {
   const pref = await getPreference(tx, params.userId, params.category);
 
   if (pref.inAppEnabled) {
@@ -77,10 +88,12 @@ export async function notifyOrgMember(
     });
   }
 
-  if (pref.emailEnabled && params.email) {
-    return { ...params.email };
-  }
-  return null;
+  return {
+    email: pref.emailEnabled && params.email ? { ...params.email } : null,
+    push: pref.pushEnabled
+      ? { userId: params.userId, title: params.title, body: params.body, linkUrl: params.linkUrl }
+      : null,
+  };
 }
 
 /** Email-only, pre-org-context security notifications — see the module docstring. */
@@ -98,4 +111,33 @@ export async function notifyAccountEmail(
 export async function sendEmailJob(job: EmailJob | null): Promise<void> {
   if (!job) return;
   await emailProvider.send(job);
+}
+
+/**
+ * Sends a push to every device the user has subscribed on. A network call, so — like
+ * `sendEmailJob` — must only be called after the triggering transaction has committed. A dead
+ * subscription (the browser unsubscribed, or the push service returns 404/410) is pruned rather
+ * than retried; push subscriptions expire routinely and this is the expected steady-state cleanup,
+ * not an error path.
+ */
+export async function sendPushJob(job: PushJob | null): Promise<void> {
+  if (!job) return;
+  const subscriptions = await db.pushSubscription.findMany({ where: { userId: job.userId } });
+  for (const subscription of subscriptions) {
+    try {
+      await pushProvider.send({
+        subscription,
+        title: job.title,
+        body: job.body,
+        linkUrl: job.linkUrl,
+      });
+    } catch (err) {
+      const statusCode = (err as { statusCode?: number }).statusCode;
+      if (statusCode === 404 || statusCode === 410) {
+        await db.pushSubscription.delete({ where: { id: subscription.id } });
+      } else {
+        console.error("Push send failed:", err);
+      }
+    }
+  }
 }

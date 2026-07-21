@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
-import { Bell } from "lucide-react";
+import { Bell, BellRing } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -12,6 +13,88 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/trpc/client";
 import { getErrorMessage } from "@/lib/trpc/error";
+
+function urlBase64ToUint8Array(base64: string) {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const base64Safe = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64Safe);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+function PushSubscriptionCard() {
+  const [supported, setSupported] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const publicKey = api.push.publicKey.useQuery();
+  const subscribe = api.push.subscribe.useMutation();
+  const unsubscribe = api.push.unsubscribe.useMutation();
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    setSupported(true);
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setSubscribed(!!sub))
+      .catch(() => {});
+  }, []);
+
+  if (!supported) return null;
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (subscribed) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await unsubscribe.mutateAsync({ endpoint: sub.endpoint });
+          await sub.unsubscribe();
+        }
+        setSubscribed(false);
+      } else {
+        const key = publicKey.data?.publicKey ?? (await publicKey.refetch()).data?.publicKey;
+        if (!key) {
+          toast.error("Push isn't configured for this environment.");
+          return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          toast.error("Notification permission was denied.");
+          return;
+        }
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(key),
+        });
+        const json = sub.toJSON();
+        await subscribe.mutateAsync({
+          endpoint: sub.endpoint,
+          keys: { p256dh: json.keys!.p256dh!, auth: json.keys!.auth! },
+        });
+        setSubscribed(true);
+      }
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="max-w-lg">
+      <CardHeader>
+        <CardTitle>Push notifications</CardTitle>
+        <CardDescription>Get notified on this device, even when the tab is closed.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button variant="outline" disabled={busy} onClick={toggle}>
+          <BellRing className="size-3.5" />
+          {subscribed ? "Disable on this device" : "Enable on this device"}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function NotificationsPage() {
   const utils = api.useUtils();
@@ -99,6 +182,7 @@ export default function NotificationsPage() {
                         category: pref.category,
                         inAppEnabled: checked,
                         emailEnabled: pref.emailEnabled,
+                        pushEnabled: pref.pushEnabled,
                       })
                     }
                   />
@@ -113,6 +197,22 @@ export default function NotificationsPage() {
                         category: pref.category,
                         inAppEnabled: pref.inAppEnabled,
                         emailEnabled: checked,
+                        pushEnabled: pref.pushEnabled,
+                      })
+                    }
+                  />
+                </label>
+                <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                  Push
+                  <Switch
+                    size="sm"
+                    checked={pref.pushEnabled}
+                    onCheckedChange={(checked) =>
+                      updatePreference.mutate({
+                        category: pref.category,
+                        inAppEnabled: pref.inAppEnabled,
+                        emailEnabled: pref.emailEnabled,
+                        pushEnabled: checked,
                       })
                     }
                   />
@@ -122,6 +222,8 @@ export default function NotificationsPage() {
           ))}
         </CardContent>
       </Card>
+
+      <PushSubscriptionCard />
     </div>
   );
 }

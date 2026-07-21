@@ -90,6 +90,9 @@ const TENANT_SCOPED_MODELS = new Set([
   "workflow",
   "workflowAction",
   "workflowRun",
+  "apiKey",
+  "webhookEndpoint",
+  "webhookDelivery",
 ]);
 
 const MANY_OPS = new Set([

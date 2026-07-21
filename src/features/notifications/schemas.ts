@@ -13,4 +13,5 @@ export const updatePreferenceSchema = z.object({
   category: z.string().min(1),
   inAppEnabled: z.boolean(),
   emailEnabled: z.boolean(),
+  pushEnabled: z.boolean(),
 });

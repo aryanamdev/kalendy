@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
+import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,6 +20,10 @@ export const metadata: Metadata = {
   description: "The AI-first business operating system for appointment-based businesses.",
 };
 
+export const viewport: Viewport = {
+  themeColor: "#006933",
+};
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -29,6 +34,7 @@ export default async function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <Providers nonce={nonce}>{children}</Providers>
+        <RegisterServiceWorker />
       </body>
     </html>
   );

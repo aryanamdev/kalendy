@@ -2,6 +2,8 @@ import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@/generated/prisma/client";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { recordAudit } from "@/server/audit";
+import { runWorkflows } from "@/server/automation/run";
+import { dispatchWebhooks } from "@/server/webhooks/dispatch";
 import { encryptPii, decryptPii } from "@/lib/crypto";
 import type {
   CreateCustomerInput,
@@ -85,7 +87,7 @@ export async function createCustomer(
   actorUserId: string,
   input: CreateCustomerInput,
 ) {
-  return scopedDb.$transaction(async (tx) => {
+  const customer = await scopedDb.$transaction(async (tx) => {
     const customer = await tx.customer.create({
       data: { organizationId, ...input, dateOfBirth: toDate(input.dateOfBirth) },
     });
@@ -99,6 +101,11 @@ export async function createCustomer(
     });
     return customer;
   });
+
+  const context = { customerId: customer.id };
+  await runWorkflows(scopedDb, organizationId, "CUSTOMER_CREATED", context);
+  await dispatchWebhooks(scopedDb, organizationId, "CUSTOMER_CREATED", context);
+  return customer;
 }
 
 export async function updateCustomer(

@@ -28,6 +28,8 @@ import {
   Megaphone,
   BarChart3,
   Inbox,
+  Zap,
+  KeyRound,
 } from "lucide-react";
 
 export interface NavItem {
@@ -55,6 +57,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/marketing", label: "Marketing", icon: Megaphone, permission: "campaigns:view" },
   { href: "/analytics", label: "Analytics", icon: BarChart3, permission: "analytics:view" },
   { href: "/inbox", label: "Inbox", icon: Inbox, permission: "inbox:view" },
+  { href: "/automation", label: "Automation", icon: Zap, permission: "automation:view" },
   { href: "/waitlist", label: "Waitlist", icon: ListPlus, permission: "waitlist:view" },
   { href: "/customers", label: "Customers", icon: Contact, permission: "customers:view" },
   { href: "/team", label: "Team", icon: Users, permission: "members:view" },
@@ -79,6 +82,12 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/settings/addons", label: "Add-ons", icon: PackagePlus, permission: "addons:view" },
   { href: "/settings/gift-cards", label: "Gift Cards", icon: Gift, permission: "gift_cards:view" },
   { href: "/settings/coupons", label: "Coupons", icon: Ticket, permission: "coupons:view" },
+  {
+    href: "/settings/developer",
+    label: "Developer",
+    icon: KeyRound,
+    permission: "platform:view",
+  },
   {
     href: "/settings/audit-log",
     label: "Audit Log",

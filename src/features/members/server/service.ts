@@ -3,7 +3,7 @@ import { db } from "@/server/db/client";
 import { withOrgContext, withInviteTokenLookupContext } from "@/server/db/org-context";
 import type { TenantScopedClient } from "@/server/db/tenant-scope";
 import { recordAudit } from "@/server/audit";
-import { notifyOrgMember, sendEmailJob } from "@/server/notify";
+import { notifyOrgMember, sendEmailJob, sendPushJob, type PushJob } from "@/server/notify";
 import { emailProvider } from "@/server/email";
 import { inviteTemplate } from "@/server/email/templates/invite";
 import { generateToken, hashToken } from "@/lib/crypto";
@@ -187,6 +187,7 @@ export async function acceptInvite(
     });
   }
 
+  const pushJobs: PushJob[] = [];
   const organization = await withOrgContext(invite.organizationId, async (scopedDb) => {
     const existing = await scopedDb.organizationMember.findFirst({ where: { userId: user.id } });
     if (existing) {
@@ -229,7 +230,7 @@ export async function acceptInvite(
       where: { id: invite.organizationId },
     });
     for (const admin of admins) {
-      await notifyOrgMember(scopedDb, {
+      const { push } = await notifyOrgMember(scopedDb, {
         userId: admin.userId,
         organizationId: invite.organizationId,
         category: "member.joined",
@@ -237,6 +238,7 @@ export async function acceptInvite(
         body: `${user.email} joined ${org.name}.`,
         linkUrl: "/team",
       });
+      if (push) pushJobs.push(push);
     }
     return org;
   });
@@ -245,6 +247,7 @@ export async function acceptInvite(
     where: { sessionToken },
     data: { activeOrganizationId: organization.id },
   });
+  await Promise.all(pushJobs.map(sendPushJob));
   return organization;
 }
 
@@ -275,7 +278,7 @@ export async function updateMemberRole(
     });
   }
 
-  const emailJob = await scopedDb.$transaction(async (tx) => {
+  const { email, push } = await scopedDb.$transaction(async (tx) => {
     await tx.organizationMember.update({ where: { id: member.id }, data: { roleId: newRole.id } });
     await recordAudit(tx, {
       organizationId,
@@ -295,7 +298,7 @@ export async function updateMemberRole(
       linkUrl: "/team",
     });
   });
-  await sendEmailJob(emailJob);
+  await Promise.all([sendEmailJob(email), sendPushJob(push)]);
 }
 
 export async function removeMember(
@@ -365,7 +368,7 @@ export async function transferOwnership(
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Admin role missing." });
   }
 
-  const emailJobs = await scopedDb.$transaction(async (tx) => {
+  const jobs = await scopedDb.$transaction(async (tx) => {
     await tx.organizationMember.update({
       where: { id: target.id },
       data: { roleId: currentOwner.roleId },
@@ -384,7 +387,7 @@ export async function transferOwnership(
       after: { ownerUserId: target.userId },
     });
 
-    const jobs = await Promise.all([
+    return Promise.all([
       notifyOrgMember(tx, {
         userId: target.userId,
         organizationId,
@@ -402,8 +405,10 @@ export async function transferOwnership(
         linkUrl: "/team",
       }),
     ]);
-    return jobs;
   });
 
-  await Promise.all(emailJobs.map(sendEmailJob));
+  await Promise.all([
+    ...jobs.map((j) => sendEmailJob(j.email)),
+    ...jobs.map((j) => sendPushJob(j.push)),
+  ]);
 }

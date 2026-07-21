@@ -417,6 +417,16 @@ export const PERMISSIONS = [
     category: "Automation",
     description: "Create, edit, and activate workflows.",
   },
+  {
+    key: "platform:view",
+    category: "Platform",
+    description: "View API keys, webhooks, and delivery logs.",
+  },
+  {
+    key: "platform:manage",
+    category: "Platform",
+    description: "Create and revoke API keys and webhook endpoints.",
+  },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -545,6 +555,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRoleName, readonly Permissio
     "inbox:manage",
     "automation:view",
     "automation:manage",
+    "platform:view",
+    "platform:manage",
   ],
   Manager: [
     "members:view",

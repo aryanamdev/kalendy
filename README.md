@@ -2,7 +2,9 @@
 
 An AI-first business operating system for appointment-based businesses — salons, spas, barbers,
 clinics, studios, trainers, and more. See [`docs/roadmap.md`](docs/roadmap.md) for the full product
-roadmap and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the system design.
+roadmap, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the system design, and
+[`docs/DEVELOPER_GUIDE.md`](docs/DEVELOPER_GUIDE.md) for a practical map of the current codebase —
+folder structure, how to navigate it, and what to configure to run everything for real.
 
 ## Stack
 
